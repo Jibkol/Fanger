@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {screenForPath} from '../src/lib/navigation.js';
+test('direct routes map to correct screens and chat requires identity',()=>{assert.equal(screenForPath('/'),'home');assert.equal(screenForPath('/fixtures'),'fixtures');assert.equal(screenForPath('/group-chat'),'group');assert.equal(screenForPath('/chat',false),'onboard');assert.equal(screenForPath('/chat',true),'chat');assert.equal(screenForPath('/owner'),'owner')});

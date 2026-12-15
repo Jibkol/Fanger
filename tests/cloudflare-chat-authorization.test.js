@@ -1,0 +1,11 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {authorizeSession} from '../cloudflare/chat/authorize.js';
+const uid='11111111-1111-4111-8111-111111111111',other='22222222-2222-4222-8222-222222222222',sessionId='33333333-3333-4333-8333-333333333333';
+const base={authorization:'Bearer abc.def.ghi',sessionId,url:'https://osbybpdzrvgzxzfvubad.supabase.co',publishableKey:'public-key',now:0};
+const room={id:sessionId,participant_a:uid,participant_b:other,status:'active',expires_at:'2030-01-01T00:00:00Z'};
+const mock=(user,rooms)=>async url=>new Response(JSON.stringify(url.includes('/auth/v1/user')?user:rooms),{status:200});
+test('admits a verified active session participant',async()=>assert.equal((await authorizeSession({...base,fetchImpl:mock({id:uid},[room])})).ok,true));
+test('rejects outsider, expired and ended sessions',async()=>{for(const r of [{...room,participant_a:other,participant_b:other},{...room,expires_at:'1970-01-01T00:00:00Z'},{...room,status:'ended'}])assert.equal((await authorizeSession({...base,fetchImpl:mock({id:uid},[r])})).ok,false)});
+test('rejects missing bearer and wrong project without network',async()=>{for(const v of [{authorization:''},{url:'https://example.com'}])assert.equal((await authorizeSession({...base,...v,fetchImpl:()=>{throw Error('unexpected')}})).ok,false)});
+test('fails closed when provider unavailable',async()=>assert.deepEqual(await authorizeSession({...base,fetchImpl:()=>{throw Error('network')}}),{ok:false,reason:'unavailable'}));

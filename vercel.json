@@ -1,0 +1,63 @@
+{
+  "rewrites": [
+    {
+      "source": "/dashboard",
+      "destination": "/"
+    },
+    {
+      "source": "/profile",
+      "destination": "/"
+    },
+    {
+      "source": "/chat",
+      "destination": "/"
+    },
+    {
+      "source": "/group-chat",
+      "destination": "/"
+    },
+    {
+      "source": "/fixtures",
+      "destination": "/"
+    },
+    {
+      "source": "/trust",
+      "destination": "/"
+    },
+    {
+      "source": "/owner",
+      "destination": "/"
+    },
+    {
+      "source": "/owner/:path*",
+      "destination": "/"
+    },
+    {
+      "source": "/owner-portal",
+      "destination": "/"
+    },
+    {
+      "source": "/owner-portal/:path*",
+      "destination": "/"
+    }
+  ],
+  "headers": [
+    {
+      "source": "/api/owner/:path*",
+      "headers": [
+        {
+          "key": "Cache-Control",
+          "value": "no-store, private"
+        },
+        {
+          "key": "X-Content-Type-Options",
+          "value": "nosniff"
+        },
+        {
+          "key": "Referrer-Policy",
+          "value": "no-referrer"
+        }
+      ]
+    }
+  ]
+}

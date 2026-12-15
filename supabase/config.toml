@@ -1,0 +1,9 @@
+# Local source configuration only; does not deploy functions or configure schedules.
+[functions.fixture-read]
+verify_jwt = true
+entrypoint = './functions/fixture-read/index.js'
+
+[functions.fixture-sync]
+# Protected independently by FIXTURE_SYNC_SECRET, not an end-user JWT.
+verify_jwt = false
+entrypoint = './functions/fixture-sync/index.js'

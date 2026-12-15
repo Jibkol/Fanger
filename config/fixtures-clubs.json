@@ -1,0 +1,102 @@
+{
+  "provider": "highlightly",
+  "note": "Proposed senior men's first teams only. No provider ID is verified; do not enable sync until the provider records are independently checked.",
+  "clubs": [
+    {
+      "name": "Chelsea",
+      "country": "England"
+    },
+    {
+      "name": "Arsenal",
+      "country": "England"
+    },
+    {
+      "name": "Manchester United",
+      "country": "England"
+    },
+    {
+      "name": "Manchester City",
+      "country": "England"
+    },
+    {
+      "name": "Liverpool",
+      "country": "England"
+    },
+    {
+      "name": "Tottenham Hotspur",
+      "country": "England"
+    },
+    {
+      "name": "Real Madrid",
+      "country": "Spain"
+    },
+    {
+      "name": "Barcelona",
+      "country": "Spain"
+    },
+    {
+      "name": "Atlético Madrid",
+      "country": "Spain"
+    },
+    {
+      "name": "Juventus",
+      "country": "Italy"
+    },
+    {
+      "name": "Inter Milan",
+      "country": "Italy"
+    },
+    {
+      "name": "AC Milan",
+      "country": "Italy"
+    },
+    {
+      "name": "Napoli",
+      "country": "Italy"
+    },
+    {
+      "name": "Bayern Munich",
+      "country": "Germany"
+    },
+    {
+      "name": "Borussia Dortmund",
+      "country": "Germany"
+    },
+    {
+      "name": "Paris Saint-Germain",
+      "country": "France"
+    },
+    {
+      "name": "Ajax",
+      "country": "Netherlands"
+    },
+    {
+      "name": "Benfica",
+      "country": "Portugal"
+    },
+    {
+      "name": "Porto",
+      "country": "Portugal"
+    },
+    {
+      "name": "Real Betis",
+      "country": "Spain"
+    },
+    {
+      "name": "Galatasaray",
+      "country": "Turkey"
+    },
+    {
+      "name": "Fenerbahçe",
+      "country": "Turkey"
+    },
+    {
+      "name": "Palmeiras",
+      "country": "Brazil"
+    },
+    {
+      "name": "Santos",
+      "country": "Brazil"
+    }
+  ]
+}

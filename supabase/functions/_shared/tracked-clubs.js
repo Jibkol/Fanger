@@ -1,0 +1,27 @@
+// Canonical product scope; provider IDs remain subject to independent verification.
+export const REQUIRED_TRACKED_CLUBS = Object.freeze([
+  "Chelsea",
+  "Arsenal",
+  "Manchester United",
+  "Manchester City",
+  "Liverpool",
+  "Tottenham Hotspur",
+  "Real Madrid",
+  "Barcelona",
+  "Atlético Madrid",
+  "Juventus",
+  "Inter Milan",
+  "AC Milan",
+  "Napoli",
+  "Bayern Munich",
+  "Borussia Dortmund",
+  "Paris Saint-Germain",
+  "Ajax",
+  "Benfica",
+  "Porto",
+  "Real Betis",
+  "Galatasaray",
+  "Fenerbahçe",
+  "Palmeiras",
+  "Santos"
+]);

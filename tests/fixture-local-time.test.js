@@ -1,0 +1,2 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {spawnSync} from 'node:child_process';
+test('local dates observe DST day boundaries',()=>{const program=`import {localBounds} from './src/fixtures/local-time.js';console.log(JSON.stringify(localBounds('2026-03-08')))`;const r=spawnSync(process.execPath,['--input-type=module','-e',program],{env:{...process.env,TZ:'America/New_York'},encoding:'utf8'});assert.equal(r.status,0);const {start,end}=JSON.parse(r.stdout);assert.equal(Date.parse(end)-Date.parse(start),23*3600000)});

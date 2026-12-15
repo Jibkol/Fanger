@@ -1,0 +1,93 @@
+{
+  "mode": "static-only-no-database",
+  "manifest": [
+    {
+      "file": "20261210162026_initial_fanger_schema.sql",
+      "sha256": "a9ced0ab6104beb04d2f43b89c14977c0124766d4a8d48ae23228377c18eed06",
+      "bytes": 7887
+    },
+    {
+      "file": "20261210162356_matchmaking_and_realtime.sql",
+      "sha256": "fd9c311ea2fcc4d7dd54672dccac8ae6808d577effa90e4bef4ce1d9321365c8",
+      "bytes": 3796
+    },
+    {
+      "file": "20261210170000_chat_match_client_rpcs.sql",
+      "sha256": "1da87dd37bfeb1d01eb5b14092530e5403345157f49209cb543973040e9df1a6",
+      "bytes": 1585
+    },
+    {
+      "file": "20261210180000_owner_club_goat_aggregate.sql",
+      "sha256": "8362187ce5a85ecc98f5888ba36589eec41c2c3a528317a1e96c4e7986faa807",
+      "bytes": 1301
+    },
+    {
+      "file": "20261211120000_chat_interactions.sql",
+      "sha256": "06f93674d841b95b4b70dd4d3d1e726e204dc1eedca3e7ec9b60f93b77478907",
+      "bytes": 6648
+    },
+    {
+      "file": "20261212150000_secure_message_rpc.sql",
+      "sha256": "fe845feacc2c3e95b7060d61228a6326643dfaa21d0bb9edfee202b9e2d77ce2",
+      "bytes": 6171
+    }
+  ],
+  "checks": [
+    {
+      "name": "all filenames use 14-digit version and lowercase SQL name",
+      "pass": true
+    },
+    {
+      "name": "migration versions unique",
+      "pass": true
+    },
+    {
+      "name": "known dependency sequence remains present in order",
+      "pass": true
+    },
+    {
+      "name": "no migration marked as awaiting security review",
+      "pass": false
+    },
+    {
+      "name": "application RPC declared in migration chain: start_fanger_match",
+      "pass": true
+    },
+    {
+      "name": "application RPC declared in migration chain: end_fanger_match",
+      "pass": true
+    },
+    {
+      "name": "application RPC declared in migration chain: leave_fanger_match_queue",
+      "pass": true
+    },
+    {
+      "name": "application RPC declared in migration chain: get_fanger_match_partner",
+      "pass": true
+    },
+    {
+      "name": "application RPC declared in migration chain: send_fanger_message",
+      "pass": true
+    },
+    {
+      "name": "application RPC declared in migration chain: set_fanger_reaction",
+      "pass": true
+    },
+    {
+      "name": "application RPC declared in migration chain: submit_fanger_report",
+      "pass": true
+    },
+    {
+      "name": "application RPC declared in migration chain: get_owner_club_goat_counts",
+      "pass": true
+    }
+  ],
+  "warnings": [
+    "Unconditional message publication addition: review replay or preexisting publication conflicts.",
+    "Policy drops exist: inspect replacements and transactional rollout.",
+    "DELETE statements exist inside functions: review purge, queue and reaction behavior.",
+    "Cascading foreign keys exist: assess deletion and retention consequences.",
+    "Static checks do not parse SQL completely or verify database behavior, RLS, inherited grants, migration ledger, concurrency, connectivity or security."
+  ],
+  "ready": false
+}

@@ -1,0 +1,3 @@
+import test from 'node:test';import assert from 'node:assert/strict';import {screenForPath} from '../src/lib/navigation.js';import handler from '../api/groups.js';
+test('dashboard route requires a saved identity and home resolves for a returning fan',()=>{assert.equal(screenForPath('/dashboard',true),'dashboard');assert.equal(screenForPath('/',true),'dashboard');assert.equal(screenForPath('/dashboard',false),'home');assert.equal(screenForPath('/profile',true),'profile');assert.equal(screenForPath('/profile',false),'onboard')});
+test('group endpoint is honest and never serves fake groups',()=>{let body;const res={setHeader(){},end(x){body=JSON.parse(x)}};handler({method:'GET'},res);assert.equal(res.statusCode,503);assert.deepEqual(body,{error:'groups_unavailable'})});
