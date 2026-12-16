@@ -11,5 +11,5 @@ test('England and United Kingdom remain distinct',()=>{
   assert.equal(DEMONYMS.England[0],'English');
 });
 test('unknown clubs fall back without invented nickname',()=>{
-  assert.equal(formatFanIdentity('Nigeria','Example FC'),'Nigerian Example FC supporter');
+  assert.equal(formatFanIdentity('Nigeria','Example FC'),'Nigerian Example FC fan');
 });

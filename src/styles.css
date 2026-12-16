@@ -493,4 +493,68 @@ body{background:var(--paper);color:var(--ink)}
 .partner-bar .partner-country,.partner-bar .partner-club{min-width:0}.partner-bar .partner-country span:last-child,.partner-bar .partner-club span:last-child{overflow-wrap:anywhere}
 @media(max-width:640px){.partner-bar{gap:5px}.partner-bar .chat-menu-trigger{min-width:36px;padding:4px}.partner-bar .chat-back{flex:none}.partner-country,.partner-club{flex:1 1 0;font-size:10px}.country-flag{flex:none;width:30px;height:30px;font-size:17px}.partner-club .crest-image,.partner-club .crest-empty{width:25px;height:25px;flex:none}.partner-bar .active-users-count{flex:none}.conversation-redesigned{min-height:calc(100svh - 100px)}}
 .chat-capability-note,.message-save-status{font-size:.72rem;color:#596470}.chat-capability-note{text-align:center;margin:8px 0}.message-save-status{margin:2px 4px}
-.player-quick-picks{margin-top:12px}
+
+/* FANGER identity: transparent exterior; original cream panels retained. */
+.brand-logo-image{display:block;width:27px;height:27px;object-fit:contain;flex:none}.site-footer .brand-logo-image{width:23px;height:23px}
+/* Fan identity */
+.fan-profile{padding-top:2rem;padding-bottom:8rem;max-width:1120px;color:#171c19}.fp-back{display:inline-flex;align-items:center;gap:.5rem;background:none;border:0;padding:.5rem 0;color:#535f56;font-weight:700;cursor:pointer}.fp-heading{display:flex;justify-content:space-between;align-items:end;gap:1.5rem;margin:2.4rem 0 2rem}.fp-kicker{font-size:.68rem!important;letter-spacing:.16em;font-weight:800;color:#758477!important;margin:0 0 .7rem!important}.fp-heading h1{font-size:clamp(2.5rem,6vw,4.6rem);line-height:1;letter-spacing:-.06em;margin:0}.fp-heading h1 span{color:#b2d931}.fp-heading>div>p:last-child{color:#69726b;margin:.9rem 0 0}.fp-edit{display:inline-flex;align-items:center;justify-content:center;gap:1.1rem;border:0;border-radius:8px;background:#18251e;color:white;padding:1rem 1.25rem;font-weight:700;white-space:nowrap;cursor:pointer}.fp-hero{position:relative;overflow:hidden;display:flex;justify-content:space-between;align-items:center;gap:1.5rem;padding:clamp(1.5rem,5vw,3.5rem);border-radius:18px;background:#193326;color:white;min-height:235px}.fp-hero:after{content:'';position:absolute;width:340px;height:340px;border:1px solid #ffffff14;border-radius:50%;right:-50px;top:-80px;pointer-events:none}.fp-hero-copy{position:relative;z-index:1}.fp-hero .fp-kicker{color:#b5cb9f!important}.fp-hero h2{font-size:clamp(2rem,5vw,3.5rem);line-height:1.05;letter-spacing:-.04em;margin:0 0 1rem}.fp-hero-copy>p:last-child{color:#b4c5b8;font-size:.9rem;margin:1.5rem 0 0}.fp-badge{display:inline-block;background:#c4e448;color:#1d3023;border-radius:100px;padding:.48rem .8rem;font-weight:800;font-size:.8rem}.fp-crest{z-index:1;flex:none;display:grid;place-items:center;width:clamp(100px,19vw,170px);height:clamp(100px,19vw,170px);border-radius:50%;background:#ffffff10;border:1px solid #ffffff1c}.fp-crest img{width:67%;height:67%;object-fit:contain}.fp-crest span{font-size:3rem;color:#c4e448;font-weight:900}.fp-section-title{display:flex;justify-content:space-between;align-items:end;margin:3rem 0 1.15rem}.fp-section-title h2,.fp-memory h2{margin:0;font-size:1.55rem;letter-spacing:-.03em}.fp-section-title>span{font-size:.75rem;color:#8a958c}.fp-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1rem}.fp-card{background:#fff;border:1px solid #e3e9e2;border-radius:12px;padding:1.4rem;min-height:145px;overflow-wrap:anywhere}.fp-number{font-size:.68rem;color:#8a998d;font-weight:800}.fp-card p{margin:1.3rem 0 .35rem;color:#77827a;font-size:.8rem}.fp-card h3{font-size:1.15rem;margin:0}.fp-memory{display:grid;grid-template-columns:1fr 1fr;gap:2rem;border:1px solid #e3e9e2;border-radius:12px;background:#f3f6ee;margin-top:1rem;padding:1.7rem}.fp-memory>p{margin:0;color:#59655c;line-height:1.65;overflow-wrap:anywhere;white-space:pre-wrap}.fp-privacy{display:flex;align-items:flex-start;gap:.5rem;color:#77827a;font-size:.78rem;margin-top:1.5rem}.fp-privacy svg{flex:none}@media(max-width:600px){.fan-profile{padding-top:1rem}.fp-heading{align-items:flex-start;flex-direction:column;margin:1.8rem 0}.fp-heading h1{font-size:2.65rem}.fp-hero{min-height:190px}.fp-crest{width:85px;height:85px}.fp-grid{grid-template-columns:1fr;gap:.65rem}.fp-card{min-height:auto;padding:1.15rem}.fp-card p{margin:.7rem 0 .3rem}.fp-memory{grid-template-columns:1fr;gap:1rem}.fp-section-title{margin-top:2rem}}
+/* Let the profile crest use the full circular frame. */
+.fp-crest{overflow:hidden}.fp-crest img{width:100%;height:100%;object-fit:contain}
+/* Keep conversations readable while fitting more messages on phones. */
+@media(max-width:640px){
+ .conversation-redesigned{padding:10px 12px 10px}.conversation-redesigned .message-row{margin:9px 0}.conversation-redesigned .message-bubble{font-size:15px;line-height:1.4;padding:8px 11px}.conversation-redesigned .message-author,.conversation-redesigned .message-row time{font-size:10px}
+ .partner-bar{padding-bottom:9px}.day-divider{margin-bottom:12px}.message-stream{padding-top:10px;padding-bottom:10px}.composer-wrap-redesigned{padding-top:8px}.composer-integrated{gap:6px}.composer-integrated .skip-button{flex-basis:76px;width:76px;min-height:44px}.composer-integrated textarea{min-height:44px;padding:9px 10px}.composer-integrated .send-button{width:44px;height:44px;flex-basis:44px}
+ .fan-profile{padding-bottom:calc(80px + env(safe-area-inset-bottom))}.fp-heading h1{font-size:clamp(32px,9vw,40px)}.fp-hero{min-height:165px}.fp-hero h2{font-size:clamp(25px,8vw,32px)}
+}
+/* Delete profile control sits near the bottom of the profile page. */
+.fp-delete{display:flex;justify-content:space-between;align-items:center;gap:1.5rem;flex-wrap:wrap;margin-top:2.5rem;padding-top:1.6rem;border-top:1px solid #e3e9e2}
+.fp-delete h2{margin:0;font-size:1.35rem;letter-spacing:-.03em}
+.fp-delete>div>p:last-child{margin:.55rem 0 0;color:#69726b;font-size:.85rem;line-height:1.6;max-width:52ch}
+.fp-delete-trigger{min-height:44px;padding:.85rem 1.35rem;border:1px solid #d8b6ad;border-radius:10px;background:#fff;color:#9a3b2b;font-weight:700;cursor:pointer}
+.fp-delete-trigger:hover{background:#fbf1ee}
+.fp-delete-confirm{display:flex;align-items:center;gap:.65rem;flex-wrap:wrap}
+.fp-delete-confirm p{margin:0;font-weight:700;color:#9a3b2b}
+.fp-delete-yes{min-height:44px;padding:.85rem 1.35rem;border:0;border-radius:10px;background:#9a3b2b;color:#fff;font-weight:700;cursor:pointer}
+.fp-delete-no{min-height:44px;padding:.85rem 1.35rem;border:1px solid #e3e9e2;border-radius:10px;background:#fff;color:#535f56;font-weight:700;cursor:pointer}
+@media(max-width:600px){.fp-delete{align-items:flex-start;flex-direction:column;gap:1rem}.fp-delete-confirm{width:100%}.fp-delete-confirm p{width:100%}.fp-delete-trigger{width:100%}.fp-delete-yes,.fp-delete-no{flex:1}}
+.player-input-row{display:flex;align-items:stretch;gap:8px}
+.player-input-row .plain-input{flex:1;min-width:0}
+.player-tick{flex:none;width:48px;min-height:44px;display:grid;place-items:center;border:1px solid #cfd8c9;border-radius:10px;background:#fff;color:#535f56;cursor:pointer}
+.player-tick:disabled{opacity:.45;cursor:not-allowed}
+.player-tick.confirmed{background:#e8ede7;border-color:#98a493;color:#253c2c}
+.player-confirmed{display:flex;align-items:center;gap:6px;margin:8px 0 0;color:#253c2c;font-size:.85rem;font-weight:700}
+/* Compact phone layout for the landing and identity setup — same density as the rest of the app. */
+@media(max-width:600px){
+ .landing .hero{padding:26px 0 20px}.landing .hero-main{gap:18px}.landing .hero-main h1{font-size:clamp(31px,8.6vw,38px)}
+ .hero-deck{font-size:13px;margin:14px 0 16px}.hero-footnote{margin-top:20px}.landing .hero-bottom-cta{margin-top:16px;gap:9px}.landing .hero-chat-choices .button{min-height:44px}
+ .landing .gallery-section{padding:36px 0 20px}.landing .gallery-heading h2{font-size:30px;margin-top:12px}.landing .gallery-card{flex-basis:190px;height:132px}
+ .how-section{padding:40px 0}.how-grid{gap:20px;padding:22px 0 26px}.how-grid h2{font-size:clamp(30px,8.2vw,36px)}
+ .how-copy>p{font-size:15px;margin-bottom:20px}.how-points>div{padding:13px 0}.quote-strip p{font-size:13px}
+ .safety-section{padding:36px 0}.safety-inner h2{font-size:30px;margin:13px 0}.safety-note{padding:15px 16px}
+ .cta-section{padding:38px 0;gap:18px}.cta-section h2{font-size:30px}
+ .onboard-intro{padding:26px 0 20px}.onboard-intro h1{font-size:clamp(30px,8.2vw,36px);margin:16px 0 12px}
+ .onboard-section{padding:22px 0 22px}.question-head h2{font-size:21px}.step-desc{margin:12px 0 18px}
+ .featured-clubs{gap:6px}.player-card img{height:110px}.year-option{min-height:44px;font-size:11px}.memory-input{min-height:70px}
+}
+/* Mobile chat is a full-screen conversation: no bottom tab bar, 100% height, footer notes on one line. */
+@media(max-width:800px){
+ .app-shell[data-screen="chat"] .dash-nav{display:none}
+ .app-shell[data-screen="chat"] .chat-page{height:100vh;height:100dvh;min-height:0;padding-bottom:0;display:flex;flex-direction:column;overflow:hidden}
+ .app-shell[data-screen="chat"] .conversation-redesigned{width:100%;flex:1;min-height:0;margin:0;display:flex;flex-direction:column;overflow:hidden;border-left:0;border-right:0;box-shadow:none}
+ .app-shell[data-screen="chat"] .message-stream{flex:1 1 auto;min-height:0;max-height:none;overflow-y:auto;overscroll-behavior:contain}
+ .app-shell[data-screen="chat"] .conversation-footer-redesigned{flex-direction:row;align-items:center;gap:5px;padding-top:7px;font-size:8px;line-height:1.35}
+ .app-shell[data-screen="chat"] .conversation-footer-redesigned>span{display:inline;flex-wrap:wrap}
+ .app-shell[data-screen="chat"] .conversation-footer-redesigned svg{flex:none;vertical-align:-2px}
+}
+
+/* Chat behaves like a messaging app: fixed header, scrolling messages, composer above the keyboard. */
+@media(max-width:800px){
+  .chat-page{height:var(--app-vh,100dvh)!important;max-height:var(--app-vh,100dvh)}
+  .chat-page .partner-bar{flex:none;position:sticky;top:0;z-index:5;background:var(--paper,#F5F2EA);padding-top:6px}
+  .chat-page .composer-wrap{flex:none;padding-bottom:max(6px,env(safe-area-inset-bottom))}
+  .chat-page .message-author{display:none}
+  .chat-page .message-stream{overflow-anchor:none}
+}
+.chat-page .match-notice,.chat-page .connection-notice{align-self:center;text-align:center;font-size:12px;line-height:1.35;margin:10px auto;padding:6px 12px;border-radius:12px;background:#ECE9DF;color:#5B5560;max-width:88%}
+.chat-page .finding-state{display:flex;flex-direction:column;align-items:center;gap:8px;font-size:12px;margin:10px auto;color:#5B5560}
+.chat-page .active-users-copy b{font-size:8px;letter-spacing:.12em}.chat-page .active-users-copy strong{font-size:15px}

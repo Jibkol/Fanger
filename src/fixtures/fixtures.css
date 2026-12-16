@@ -2,3 +2,11 @@
 .fixtures-embedded{margin:24px 0 0;min-height:0;border:1px solid #dce4da;border-radius:12px;overflow:hidden}.fixtures-embedded .fixtures-wrap{padding:28px 18px}.fixtures-embedded h1{font-size:clamp(2.3rem,5vw,4rem)}.fixtures-embedded .fixture-card{min-width:0}.fixture-card button{max-width:100%;overflow-wrap:anywhere}.fixture-team strong{overflow-wrap:anywhere}
 @media(max-width:380px){.fixture-card{grid-template-columns:minmax(0,1fr) 62px minmax(0,1fr)}.fixtures-controls input,.fixtures-controls select{min-width:0;max-width:100%}.fixtures-embedded .fixtures-wrap{padding:18px 10px}}
 .match-detail-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:16px}.match-detail-grid section:last-child{grid-column:1/-1}.match-detail-grid h2{font-size:1.3rem;margin:0 0 14px}.match-detail-grid dl>div{display:flex;justify-content:space-between;gap:15px}.match-detail-grid dd{margin:0}.match-detail-grid li{overflow-wrap:anywhere}@media(max-width:640px){.match-detail-grid{grid-template-columns:minmax(0,1fr)}.match-detail-grid section:last-child{grid-column:auto}}
+
+.fixtures-brand{display:inline-flex;align-items:center;gap:7px}.fixtures-brand-image{width:26px;height:26px;object-fit:contain;flex:none}
+@media(max-width:600px){
+ .fixtures-top{padding:14px 16px}.fixtures-back{min-height:44px;font-size:14px}.fixtures-brand{font-size:17px}
+ .fixtures-wrap{padding:24px 16px 88px}.fixtures-page h1{font-size:clamp(38px,11vw,52px);margin:8px 0 12px}.fixtures-intro{font-size:14px;line-height:1.5;margin:0}
+ .fixtures-controls{padding:18px 0;gap:8px}.fixtures-controls button,.fixtures-controls input,.fixtures-controls select{min-height:44px;font-size:14px}.fixtures-controls button,.fixtures-controls input{padding:8px 12px}.fixtures-controls select{max-width:100%;border:1px solid #c6d3c7;border-radius:8px;background:white;padding:8px;color:#213b2a}.fixtures-controls label{font-size:13px;min-width:0}
+ .fixtures-page h2{font-size:23px;margin:22px 0 14px}.fixtures-message{padding:18px;font-size:14px}.fixtures-message p{line-height:1.5;margin-bottom:0}.fixtures-embedded{margin-top:14px}.fixtures-embedded .fixtures-wrap{padding:18px 14px}
+}

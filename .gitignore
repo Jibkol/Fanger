@@ -7,8 +7,3 @@ playwright-report/
 !.env.example
 # Generated static-only Vercel deployment source; never commit secrets.
 frontend-staging/
-node_modules
-dist
-.env
-.env.local
-.vercel

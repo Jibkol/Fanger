@@ -24,10 +24,26 @@ import { DEMONYMS, SUPPORTER_IDENTITIES, clubSupporterName, countryDisplay } fro
 import {DashboardNav} from './dashboard/Dashboard.jsx';
 import { summarizeReactions, nextReaction } from './lib/reactionUtils.js';
 import { updateReplySwipe } from './lib/replySwipe.js';
-import { FANGER_REACTIONS, loadFangerReactions, setFangerReaction, subscribeToFangerReactions, submitFangerReport, endFangerMatch, getFangerMatchPartner, getFangerSessionStatus, heartbeatFangerChat, leaveFangerQueue, loadFangerMessages, lookupFangerChat, requestFangerMatch, sendFangerMessage, subscribeToFangerMessages } from './lib/chatService.js';
+import { FANGER_REACTIONS, loadFangerReactions, setFangerReaction, subscribeToFangerReactions, submitFangerReport, endFangerMatch, getFangerMatchPartner, getFangerSessionStatus, heartbeatFangerChat, openFangerTypingChannel, getFangerActiveCount, leaveFangerQueue, loadFangerMessages, lookupFangerChat, requestFangerMatch, sendFangerMessage, subscribeToFangerMessages } from './lib/chatService.js';
 
 
-function Brand({ inverse = false }) { return <span className={`brand ${inverse ? 'brand-inverse' : ''}`}><span className="brand-mark"><span/><span/><span/><span/></span><span>FANGER<span className="brand-dot">.</span></span></span>; }
+function ProfilePage({profile,navigate,onEdit,onDelete}) {
+  const [confirmDelete,setConfirmDelete]=useState(false);
+  const club=profile?.club;
+  const items=[['Favourite player',profile?.player],['Supporting for',profile?.years],['Greatest of all time',profile?.goat]];
+  return <main className="fan-profile wrap">
+    <button className="fp-back" onClick={()=>navigate('/dashboard')}><ArrowLeft size={16}/> Back to home</button>
+    <div className="fp-heading"><div><p className="fp-kicker">YOUR CORNER OF FOOTBALL</p><h1>Your fan identity<span>.</span></h1><p>A little about the football that means the most to you.</p></div><button className="fp-edit" onClick={onEdit}>Edit identity <ArrowUpRight size={17}/></button></div>
+    <section className="fp-hero" aria-label="Your club and supporter identity"><div className="fp-hero-copy"><p className="fp-kicker">THE CLUB YOU STAND WITH</p><h2>{club?.name||'Your club'}</h2><span className="fp-badge">{clubSupporterName(club?.name)}</span><p>One club. Your own football story.</p></div><div className="fp-crest">{club?.crest?<img src={club.crest} alt={`${club.name} crest`}/>:<span aria-hidden="true">F</span>}</div></section>
+    <div className="fp-section-title"><div><p className="fp-kicker">THE DETAILS</p><h2>Your football story</h2></div><span>01 — 03</span></div>
+    <div className="fp-grid">{items.map(([label,value],i)=><article className="fp-card" key={label}><span className="fp-number">0{i+1}</span><p>{label}</p><h3>{value||'Not added yet'}</h3></article>)}</div>
+    <section className="fp-memory"><div><p className="fp-kicker">A MOMENT THAT STAYS WITH YOU</p><h2>Your football memory</h2></div><p>{profile?.why||'No memory added yet. Edit your identity to share one.'}</p></section>
+    <p className="fp-privacy"><ShieldCheck size={16}/> Your identity is saved on this device. Cloud availability depends on the connected service.</p>
+    <section className="fp-delete" aria-label="Delete profile"><div><p className="fp-kicker">YOUR DATA</p><h2>Delete profile</h2><p>Removes your fan identity and answers from this device, and from the cloud when the connected service allows it. This cannot be undone.</p></div>{confirmDelete?<div className="fp-delete-confirm" role="group" aria-label="Confirm profile deletion"><p>Delete your profile? This cannot be undone.</p><button type="button" className="fp-delete-yes" onClick={()=>onDelete?.()}>Yes, delete it</button><button type="button" className="fp-delete-no" onClick={()=>setConfirmDelete(false)}>Keep my profile</button></div>:<button type="button" className="fp-delete-trigger" onClick={()=>setConfirmDelete(true)}>Delete profile</button>}</section>
+  </main>;
+}
+
+function Brand({ inverse = false }) { return <span className={`brand ${inverse ? 'brand-inverse' : ''}`}><img className="brand-logo-image" src="/fanger-logo.svg" alt="" aria-hidden="true"/><span>FANGER<span className="brand-dot">.</span></span></span>; }
 function Crest({ club, large = false }) { return club?.crest ? <img className={`crest-image ${large ? 'crest-image-lg' : ''}`} src={club.crest} alt={`${club.name} authentic crest`}/> : <span className={`crest-empty ${large ? 'crest-empty-lg' : ''}`} aria-label={`Authentic ${club?.name || 'club'} crest unavailable locally`}/>; }
 export default function App() {
   const [screen, setScreen] = useState(() => {let valid=false;try{valid=!!JSON.parse(localStorage.getItem('fanger-profile')||'null')?.club}catch{};if(valid&&window.location.pathname==='/')history.replaceState({},'', '/dashboard');return screenForPath(window.location.pathname,valid)});
@@ -75,7 +91,7 @@ export default function App() {
     navigate(editingIdentity?'/profile':'/dashboard');
     setEditingIdentity(false);
     const cloud = await saveProfileToCloud(person);
-    if (cloud.ok) setBanner('Identity saved on this device. Supported profile fields synced; country stays on this device.');
+    if (cloud.ok) setBanner('Identity saved on this device. Your fan identity is synced.');
     else if (cloud.reason === 'anonymous_auth_unavailable') setBanner('Saved in this browser only. Cloud sync could not be completed because anonymous sign-in is disabled.');
     else if (cloud.reason === 'not_configured') setBanner('Saved in this browser only. Cloud sync is not configured.');
     else setBanner('Saved in this browser only. Cloud sync failed; no cloud save was confirmed.');
@@ -88,7 +104,7 @@ export default function App() {
   };
   const installApp = async () => { if (!installPrompt) { setBanner('To install: open your browser menu and choose “Add to Home Screen”.'); return; } await installPrompt.prompt(); setInstallPrompt(null); };
 
-  return <div className="app-shell">
+  return <div className="app-shell" data-screen={screen}>
     {!online && <div className="offline-banner"><WifiOff size={15}/> Offline — your local profile is still available; chat preview needs a connection.</div>}
     {banner && <div className="toast" role="status"><Check size={16}/>{banner}<button onClick={()=>setBanner('')} aria-label="Dismiss"><X size={16}/></button></div>}
     {screen === 'home' && <Landing onStart={startOnboarding} onOwner={()=>setScreen('owner')} onInstall={installApp} onFixtures={()=>navigate('/fixtures')} onGroup={()=>navigate('/group-chat')} hasProfile={!!profile} onResume={()=>navigate('/chat')} menuOpen={menuOpen} setMenuOpen={setMenuOpen}/>}
@@ -98,7 +114,7 @@ export default function App() {
     {screen === 'fixtures' && <Suspense fallback={<Skeleton page label="Loading fixtures…"/>}><Fixtures navigate={navigate} onHome={()=>navigate('/dashboard')}/></Suspense>}
     {screen === 'dashboard' && <Suspense fallback={<Skeleton page label="Loading dashboard…"/>}><Dashboard profile={profile} navigate={navigate}/></Suspense>}
     {(openedGroups||screen==='group') && <div hidden={screen!=='group'}><Suspense fallback={<Skeleton page label="Loading groups…"/>}><Groups navigate={navigate} active={screen==='group'}/></Suspense></div>}
-    {screen === 'profile' && <main className="group-coming wrap profile-details"><button className="text-button" onClick={()=>navigate('/dashboard')}>← Dashboard</button><h1>Your fan identity</h1><button className="button button-primary" type="button" onClick={editIdentity}>Edit fan identity</button>{profile?.club?.crest&&<img className="profile-crest" src={profile.club.crest} alt=""/>}<dl><dt>Club</dt><dd>{profile?.club?.name||'Not provided'}</dd><dt>Country</dt><dd>{profile?.country||'Not provided'}</dd><dt>Favourite player</dt><dd>{profile?.player||'Not provided'}</dd><dt>Years supported</dt><dd>{profile?.years||'Not provided'}</dd><dt>GOAT</dt><dd>{profile?.goat||'Not provided'}</dd><dt>Football memory</dt><dd>{profile?.why||'Not provided'}</dd></dl><p>Saved on this device. Country is stored on this device only. Cloud availability depends on the connected service.</p></main>}
+    {screen === 'profile' && <ProfilePage profile={profile} navigate={navigate} onEdit={editIdentity} onDelete={resetProfile}/>}
     {screen === 'trust' && <Suspense fallback={<Skeleton page label="Loading Trust Centre…"/>}><TrustCentre/></Suspense>}
     {screen === 'owner' && <Suspense fallback={<Skeleton page label="Loading FANGER Owner Command Centre…"/>}><OwnerPortal onHome={()=>setScreen('home')}/></Suspense>}
   </div>;
@@ -189,6 +205,7 @@ function Onboarding({draft,setDraft,onBack,onFinish,editing=false}) {
   const [errors,setErrors]=useState({});
   const [saving,setSaving]=useState(false);
   const [saveError,setSaveError]=useState('');
+  const [playerConfirmed,setPlayerConfirmed]=useState(false);
   useEffect(()=>{
     let active=true;
     import('./clubCatalog.js').then(({CLUB_CATALOG})=>{if(active)setClubCatalog(CLUB_CATALOG);}).catch(()=>{if(active)setCatalogError('The club list could not be loaded. Featured clubs remain available.');});
@@ -220,11 +237,7 @@ function Onboarding({draft,setDraft,onBack,onFinish,editing=false}) {
   return <main className="onboard-page onboard-page-single">
     <header className="onboard-header wrap"><button className="brand-link plain" onClick={onBack} aria-label="Return to Fanger home"><Brand/></button><div className="onboard-step-label">YOUR FAN IDENTITY <span>•</span> ABOUT 2 MINUTES</div><button className="text-button" onClick={onBack}><X size={16}/> Exit setup</button></header>
     <form className="onboard-form" onSubmit={submit} noValidate>
-      <div className="onboard-intro"><div className="section-kicker"><span className="eyebrow-line"/> BEFORE KICK-OFF <span className="section-line"/></div><h1>{editing?'Edit your fan identity.':'Set up your fan identity.'}</h1><p>Choose your club, favorite player, and support history. Add your country, a GOAT and a memory if you like.</p></div>
-      <section className="onboard-section compact-section" aria-labelledby="country-heading">
-        <div className="question-head"><span className="question-num">●</span><div><span className="step-overline">COUNTRY · OPTIONAL</span><h2 id="country-heading">Where are you supporting from?</h2><p>Enter your country if you wish. It stays on this device until country sync is supported.</p></div></div>
-        <div className="player-name-field"><label htmlFor="fan-country">Country</label><input id="fan-country" className="plain-input" value={draft.country||''} onChange={e=>update('country',e.target.value)} maxLength={80} autoComplete="country-name" placeholder="Your country"/></div>
-      </section>
+      <div className="onboard-intro"><div className="section-kicker"><span className="eyebrow-line"/> BEFORE KICK-OFF <span className="section-line"/></div><h1>{editing?'Edit your fan identity.':'Set up your fan identity.'}</h1><p>Choose your club, favorite player, and support history. Add a GOAT and a memory if you like.</p></div>
       <section className="onboard-section" aria-labelledby="club-heading">
         <div className="question-head"><span className="question-num">01</span><div><span className="step-overline">CLUB · REQUIRED</span><h2 id="club-heading">Which club do you support?</h2><p>Choose one club. Search by club name, country, or alias.</p></div></div>
         <label className="search-field onboard-search"><Search size={18}/><input id="club-search" value={clubQuery} onChange={e=>{setClubQuery(e.target.value);setClubLimit(60);}} placeholder="Search clubs" aria-label="Search clubs"/></label>
@@ -246,13 +259,14 @@ function Onboarding({draft,setDraft,onBack,onFinish,editing=false}) {
         {fieldError('club')}
       </section>
       <section className="onboard-section" aria-labelledby="player-heading">
-        <div className="question-head"><span className="question-num">02</span><div><span className="step-overline">FAVORITE PLAYER · REQUIRED</span><h2 id="player-heading">Who is your favorite player?</h2><p>Tap a player below or type any footballer's name.</p></div></div>
+        <div className="question-head"><span className="question-num">02</span><div><span className="step-overline">FAVORITE PLAYER · REQUIRED</span><h2 id="player-heading">Who is your favorite player?</h2><p>Enter any footballer's name.</p></div></div>
         <div id="player-group" tabIndex={-1} className="player-name-field" role="group" aria-label="Favorite player" aria-describedby={errors.player ? 'player-error' : undefined} aria-invalid={!!errors.player}>
           <label htmlFor="favorite-player">Player name</label>
-          <input id="favorite-player" className="plain-input" value={draft.player} onChange={e=>update('player',e.target.value)} maxLength={80} placeholder="e.g. Bukayo Saka" autoComplete="off"/>
-          <div className="years-options player-quick-picks" role="group" aria-label="Popular players">
-            {['Lionel Messi','Cristiano Ronaldo','Mohamed Salah','Erling Haaland','Kylian Mbappé','Bukayo Saka','Lamine Yamal','Jude Bellingham'].map(n=><button type="button" key={n} className={`year-option ${draft.player===n?'selected':''}`} aria-pressed={draft.player===n} onClick={()=>update('player',draft.player===n?'':n)}>{n}{draft.player===n&&<Check size={15}/>}</button>)}
+          <div className="player-input-row">
+            <input id="favorite-player" className="plain-input" value={draft.player} onChange={e=>{setPlayerConfirmed(false);update('player',e.target.value)}} maxLength={80} placeholder="Type any player's name" autoComplete="off"/>
+            <button type="button" className={`player-tick ${playerConfirmed?'confirmed':''}`} aria-label="Confirm favourite player" aria-pressed={playerConfirmed} disabled={!draft.player.trim()} onClick={()=>setPlayerConfirmed(true)}><Check size={20}/></button>
           </div>
+          {playerConfirmed&&<p className="player-confirmed" role="status"><Check size={15}/> {draft.player.trim()} — selected</p>}
           {fieldError('player')}
         </div>
       </section>
@@ -301,6 +315,7 @@ function Chat({profile,onHome}) {
   const messageTouch=useRef(null);
   const [replySwipe,setReplySwipe]=useState({id:null,offset:0,armed:false,dragging:false});
   const [messages,setMessages]=useState([]);
+  const streamRef=useRef(null);
   const [typing,setTyping]=useState(false);
   const [skipMode,setSkipMode]=useState(false);
   const [swipeProgress,setSwipeProgress]=useState(0);
@@ -335,9 +350,9 @@ function Chat({profile,onHome}) {
     nickname:livePartner ? clubSupporterName(participantClub.name) : '',
     club:participantClub,
   };
-  const identityCountry=livePartner?.country_identity || null;
+  const identityCountry=livePartner?.country_identity || livePartner?.country_code || null;
   const partnerCountry=countryDisplay(identityCountry);
-  const countryLabel=partnerCountry?.name || identityCountry || (livePartner ? 'Country unavailable' : 'No active match');
+  const countryLabel=partnerCountry?.name || livePartner?.country_name || identityCountry || (livePartner ? 'Country unavailable' : 'No active match');
   const clubLabel=SUPPORTER_IDENTITIES[partner.club?.name]?.preferred || (partner.club?.name ? `${partner.club.name} supporter` : 'Fan');
   const chooseReply=message=>{
     if((sessionId && interactionReady && !chatEnded)) {setReplyTo(message);setMatchFeedback('');return;}
@@ -378,6 +393,8 @@ function Chat({profile,onHome}) {
     skipModeTimer.current=setTimeout(()=>{skipModeRef.current=false;setSkipMode(false);setSwipeProgress(0);},4000);
   };
   useEffect(()=>{sessionRef.current=sessionId;if(sessionId) localStorage.setItem('fanger-active-session',sessionId);},[sessionId]);
+  // Keep the newest message visible: whenever a message is sent or received the view stays at the bottom.
+  useEffect(()=>{const el=streamRef.current;if(!el)return;requestAnimationFrame(()=>{el.scrollTop=el.scrollHeight;});},[messages,sessionId,typing]);
   // Restore only a previously joined room. Never call matchmaking as part of restoration.
   useEffect(()=>{
     let saved=localStorage.getItem('fanger-active-session');
@@ -484,7 +501,7 @@ function Chat({profile,onHome}) {
       if(!active||sessionRef.current!==sessionId||!result.ok||!mountedRef.current)return;
       if(result.status!=='active'||new Date(result.expiresAt)<=new Date()){
         localStorage.removeItem('fanger-active-session');setSessionId(null);setLiveUserId(null);setChatEnded(true);setTyping(false);
-        setMatchFeedback(result.status==='expired'?'This chat has expired.':'This conversation has ended.');
+        setMatchFeedback(result.status==='expired'?'This chat has expired.':'The other fan left the chat.');
       }
     };
     const interval=setInterval(checkSession,5000);
@@ -499,7 +516,7 @@ function Chat({profile,onHome}) {
       if(!status.ok){setMatchFeedback('Connection restored, but the chat status could not be verified yet.');return;}
       if(status.status!=='active'||new Date(status.expiresAt)<=new Date()){
         localStorage.removeItem('fanger-active-session');setSessionId(null);setLiveUserId(null);setChatEnded(true);setTyping(false);
-        setMatchFeedback(status.status==='expired'?'This chat has expired.':'This conversation has ended.');return;
+        setMatchFeedback(status.status==='expired'?'This chat has expired.':'The other fan left the chat.');return;
       }
       const history=await loadFangerMessages(sessionId);
       if(cancelled||!mountedRef.current)return;
@@ -531,7 +548,7 @@ function Chat({profile,onHome}) {
     if(!release)return;
     try {
     clearTimeout(skipModeTimer.current);skipModeRef.current=false;setSkipMode(false);setSwipeProgress(0);
-    setIsFinding(true);setMatchFeedback('Finding another fan…');
+    setIsFinding(true);setMatchFeedback('');setMessages([]);setLivePartner(null);
     const operation=++matchOperation.current;
     const previousSession=sessionRef.current;
     if(previousSession){
@@ -653,28 +670,31 @@ function Chat({profile,onHome}) {
     setCancelPending(false);setIsFinding(false);
     setMatchFeedback(result.ok?'Search stopped. A match already in progress may still need checking.':'Could not confirm leaving the queue. Reconnect and check your conversation before searching again.');
   };
+  const typingChannelRef=useRef(null);const typingTimerRef=useRef(null);const [activeCount,setActiveCount]=useState(null);
+  useEffect(()=>{let alive=true;const load=async()=>{const n=await getFangerActiveCount();if(alive)setActiveCount(n)};load();const i=setInterval(load,30000);return()=>{alive=false;clearInterval(i)}},[]);
+  useEffect(()=>{if(!sessionId||chatEnded)return;const ch=openFangerTypingChannel(sessionId,()=>{setTyping(true);clearTimeout(typingTimerRef.current);typingTimerRef.current=setTimeout(()=>setTyping(false),3500)});typingChannelRef.current=ch;return()=>{clearTimeout(typingTimerRef.current);ch?.close();typingChannelRef.current=null;setTyping(false)}},[sessionId,chatEnded]);
+  useEffect(()=>{const vv=window.visualViewport;if(!vv)return;const set=()=>{document.documentElement.style.setProperty('--app-vh',`${vv.height}px`);const el=streamRef.current;if(el)requestAnimationFrame(()=>{el.scrollTop=el.scrollHeight})};set();vv.addEventListener('resize',set);return()=>{vv.removeEventListener('resize',set);document.documentElement.style.removeProperty('--app-vh')}},[]);
   const focusedFeedback=connectionStatus==='reconnecting'?'Connection lost. Your chat is paused; this is not a Skip.':connectionStatus==='restored'&&sessionId?'Connection restored. Checking chat status and missed messages…':connectionStatus==='restored'?'Connection restored.':'';
   const disconnected=!isOnline;
   return <main className="chat-page" style={{'--team-chat':themeColor,'--team-chat-text':themeText}}>
-    <div className="conversation-safety" role="note"><strong>{sessionId&&!chatEnded?'Your conversation is safe':'Conversation status'}</strong><span>{sessionId&&!chatEnded?'Navigation does not end this chat. You can return while it remains eligible; recovery depends on the connection and service.':'An ended or expired conversation cannot be resumed automatically.'}</span></div>
     <section className="conversation conversation-redesigned" aria-label="Fan chat">
       <header className="partner-bar">
         <button className="chat-back" onClick={onHome} aria-label="Back to Fanger"><ArrowLeft size={18}/></button>
         <div className="partner-country" aria-label={livePartner?`Fan country: ${countryLabel}`:'No active match'}><span className="country-flag" aria-hidden="true">{partnerCountry?.flag || '—'}</span><span>{countryLabel}</span></div>
         <div className="partner-club" aria-label={`Supports ${partner.club.name}`}><Crest club={partner.club}/><span>{!livePartner?'—':clubLabel}</span></div>
         <span className="sample-label">{sessionId?'FAN':hasRealChatHistory?'NO ACTIVE MATCH':'NO ACTIVE MATCH'}</span>
-        <div className="active-users-count" role="status" aria-label="Active user count unavailable: live service is not connected"><span className="active-users-bar" aria-hidden="true"/><span className="active-users-copy"><b>ACTIVE USERS</b><strong>—</strong><small>Live count unavailable</small></span></div>
+        <div className="active-users-count" role="status" aria-label={activeCount===null?"Online count unavailable":`${activeCount} fans online`}><span className="active-users-bar" aria-hidden="true"/><span className="active-users-copy"><b>ONLINE</b><strong>{activeCount===null?"—":activeCount}</strong></span></div>
         <div className="chat-menu"><button type="button" className="chat-menu-trigger" aria-label="Chat menu" aria-expanded={menuOpen} onClick={()=>setChatMenuOpen(!menuOpen)}>⋮</button>{menuOpen&&<div className="chat-menu-list"><button type="button" onClick={()=>{setChatMenuOpen(false);setReportError('');setReportOpen(true);}}>Report</button></div>}</div>
       </header>
       {!sessionId&&!hasRealChatHistory&&<p className="sample-disclaimer">No conversation is connected. Use Find a fan to start searching.</p>}
-      <div className="message-stream" aria-live="polite" aria-label="Conversation messages">
-        <div className="day-divider"><span>{sessionId?'CHAT':hasRealChatHistory?'CHAT ENDED':'NO ACTIVE CHAT'}</span></div>{sessionId&&<p className="chat-capability-note">Typing indicators and delivery receipts are unavailable.</p>}{sendPending&&<p className="connection-notice" role="status">Sending message…</p>}
+      <div ref={streamRef} className="message-stream" aria-live="polite" aria-label="Conversation messages">
+        <div className="day-divider"><span>{sessionId?'CHAT':hasRealChatHistory?'CHAT ENDED':'NO ACTIVE CHAT'}</span></div>
+        {messages.map(message=>{const original=messages.find(m=>m.id===message.replyToId);const mine=reactions.find(r=>r.message_id===message.id&&r.user_id===liveUserId);const {counts}=summarizeReactions(reactions,message.id,liveUserId);return <div id={`message-${message.id}`} key={message.id} className={`message-row ${message.from==='you'?'message-own':''}`} onTouchStart={e=>startReplySwipe(e,message)} onTouchMove={e=>moveReplySwipe(e,message)} onTouchEnd={e=>endReplySwipe(e,message)} onTouchCancel={e=>endReplySwipe(e,message,true)}><div className={`message-swipe-content ${replySwipe.id===message.id&&replySwipe.dragging?'is-swiping':''}`} style={{'--reply-swipe-x':`${replySwipe.id===message.id?replySwipe.offset:0}px`,'--reply-swipe-opacity':replySwipe.id===message.id?Math.min(1,replySwipe.offset/32):0}}><span className={`reply-swipe-cue ${replySwipe.id===message.id&&replySwipe.armed?'is-armed':''}`} aria-hidden="true">↩</span><span className="message-author">{message.from==='you'?'You':partner.nickname||'Fan'}</span><div className="message-bubble">{message.replyToId&&<button type="button" className="quoted-message" onClick={()=>document.getElementById(`message-${message.replyToId}`)?.scrollIntoView({behavior:'smooth',block:'center'})}><b>{original?(original.from==='you'?'You':partner.nickname||'Fan'):'Original message unavailable'}</b><span>{original?.text?.slice(0,100)||''}</span></button>}<p>{message.text}</p></div><time>{message.createdAt?new Date(message.createdAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'Time unavailable'}</time>{<div className="message-actions"><button type="button" onClick={()=>chooseReply(message)} aria-label="Reply to message">↩ Reply</button>{sessionId&&interactionReady&&<button type="button" onClick={()=>setReactionPicker(reactionPicker===message.id?null:message.id)} aria-label="React to message" aria-expanded={reactionPicker===message.id}>React</button>}</div>}{Object.keys(counts).length>0&&<div className="reaction-counts">{Object.entries(counts).map(([emoji,count])=><button type="button" key={emoji} aria-label={`${emoji}, ${count} reactions${mine?.emoji===emoji?', your reaction':''}`} aria-pressed={mine?.emoji===emoji} onClick={()=>react(message.id,emoji)}>{emoji} {count}</button>)}</div>}{reactionPicker===message.id&&<div className="reaction-picker" aria-label="Choose a reaction">{FANGER_REACTIONS.map(emoji=><button type="button" key={emoji} aria-pressed={mine?.emoji===emoji} aria-label={`React ${emoji}`} onClick={()=>react(message.id,emoji)}>{emoji}</button>)}</div>}</div></div>})}
+        {typing&&<div className="message-row message-typing" role="status" aria-label="Fan is typing"><div><span className="message-author">Fan</span><div className="typing-bubble" aria-hidden="true"><i/><i/><i/></div><span className="sr-only">Fan is typing</span></div></div>}
         {focusedFeedback&&<p className="connection-notice" role="status">{focusedFeedback}</p>}
         {sessionId&&isOnline&&realtimeNotice(realtimeStatus)&&<p className="connection-notice" role="status">{realtimeNotice(realtimeStatus)}</p>}
         {matchFeedback&&<p className={`match-notice ${chatEnded?'conversation-ended-notice':''}`} role="status">{matchFeedback}</p>}
         {isFinding&&<div className="finding-state" role="status"><Skeleton label={cancelPending?'Stopping search…':'Finding another fan…'} rows={1}/>{cancelPending?'Stopping search…':'Finding another fan…'}<button type="button" disabled={cancelPending} onClick={cancelSearch}>Cancel search</button></div>}
-        {messages.map(message=>{const original=messages.find(m=>m.id===message.replyToId);const mine=reactions.find(r=>r.message_id===message.id&&r.user_id===liveUserId);const {counts}=summarizeReactions(reactions,message.id,liveUserId);return <div id={`message-${message.id}`} key={message.id} className={`message-row ${message.from==='you'?'message-own':''}`} onTouchStart={e=>startReplySwipe(e,message)} onTouchMove={e=>moveReplySwipe(e,message)} onTouchEnd={e=>endReplySwipe(e,message)} onTouchCancel={e=>endReplySwipe(e,message,true)}><div className={`message-swipe-content ${replySwipe.id===message.id&&replySwipe.dragging?'is-swiping':''}`} style={{'--reply-swipe-x':`${replySwipe.id===message.id?replySwipe.offset:0}px`,'--reply-swipe-opacity':replySwipe.id===message.id?Math.min(1,replySwipe.offset/32):0}}><span className={`reply-swipe-cue ${replySwipe.id===message.id&&replySwipe.armed?'is-armed':''}`} aria-hidden="true">↩</span><span className="message-author">{message.from==='you'?'You':partner.nickname||'Fan'}</span><div className="message-bubble">{message.replyToId&&<button type="button" className="quoted-message" onClick={()=>document.getElementById(`message-${message.replyToId}`)?.scrollIntoView({behavior:'smooth',block:'center'})}><b>{original?(original.from==='you'?'You':partner.nickname||'Fan'):'Original message unavailable'}</b><span>{original?.text?.slice(0,100)||''}</span></button>}<p>{message.text}</p></div><time>{message.createdAt?new Date(message.createdAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'Time unavailable'}</time>{message.from==='you'&&<span className="message-save-status">Saved · delivery unconfirmed</span>}{<div className="message-actions"><button type="button" onClick={()=>chooseReply(message)} aria-label="Reply to message">↩ Reply</button>{sessionId&&interactionReady&&<button type="button" onClick={()=>setReactionPicker(reactionPicker===message.id?null:message.id)} aria-label="React to message" aria-expanded={reactionPicker===message.id}>React</button>}</div>}{Object.keys(counts).length>0&&<div className="reaction-counts">{Object.entries(counts).map(([emoji,count])=><button type="button" key={emoji} aria-label={`${emoji}, ${count} reactions${mine?.emoji===emoji?', your reaction':''}`} aria-pressed={mine?.emoji===emoji} onClick={()=>react(message.id,emoji)}>{emoji} {count}</button>)}</div>}{reactionPicker===message.id&&<div className="reaction-picker" aria-label="Choose a reaction">{FANGER_REACTIONS.map(emoji=><button type="button" key={emoji} aria-pressed={mine?.emoji===emoji} aria-label={`React ${emoji}`} onClick={()=>react(message.id,emoji)}>{emoji}</button>)}</div>}</div></div>})}
-        {typing&&<div className="message-row message-typing" role="status" aria-label="Fan is typing"><div><span className="message-author">Fan</span><div className="typing-bubble" aria-hidden="true"><i/><i/><i/></div><span className="sr-only">Fan is typing</span></div></div>}
       </div>
       <div className="composer-wrap composer-wrap-redesigned">
         {replyTo&&<div className="reply-preview" role="status"><span><b>Replying to {replyTo.from==='you'?'yourself':partner.nickname||'Fan'}</b><br/>{replyTo.text.slice(0,100)}</span><button type="button" onClick={()=>setReplyTo(null)} aria-label="Cancel reply">×</button></div>}
@@ -687,12 +707,12 @@ function Chat({profile,onHome}) {
             <button type="button" className="skip-button" aria-label={sessionId?'Skip to another fan':'Find a fan'} aria-pressed="false" disabled={isFinding||disconnected} onClick={handleSkipClick}>
               <ArrowRight size={16}/><span>{sessionId?'Skip':'Find a fan'}</span>
             </button>
-            <textarea value={text} onChange={event=>setText(event.target.value)} onFocus={cancelSkipMode} onPointerDown={cancelSkipMode} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send();}}} maxLength={2000} placeholder="Type a message..." aria-label="Type a message" disabled={!sessionId||sendPending||isFinding||chatEnded||disconnected}/>
+            <textarea value={text} onChange={event=>{setText(event.target.value);if(event.target.value)typingChannelRef.current?.notify()}} onFocus={cancelSkipMode} onPointerDown={cancelSkipMode} onKeyDown={event=>{if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();send();}}} maxLength={2000} placeholder="Type a message..." aria-label="Type a message" disabled={!sessionId||sendPending||isFinding||chatEnded||disconnected}/>
             <button className="send-button" onClick={send} disabled={!sessionId||sendPending||!text.trim()||isFinding||chatEnded||disconnected} aria-label="Send message" style={{backgroundColor:themeColor,color:themeText}}><ArrowRight size={18}/></button>
           </>}
         </div>
       </div>
-      <footer className="conversation-footer conversation-footer-redesigned"><span><ShieldCheck size={14}/> Football banter, respectfully.</span><span>{sessionId?'Live messages are stored on the server. Scheduled deletion has not yet been verified.':'Connect with another fan to start a conversation.'}</span></footer>
+      <footer className="conversation-footer conversation-footer-redesigned"><span><ShieldCheck size={14}/> Football banter, respectfully. · {sessionId?'Live messages are deleted after the chat ends.':'Connect with another fan to start a conversation.'}</span></footer>
     </section>
     {reportOpen&&<div className="report-overlay" onClick={()=>!reportSending&&setReportOpen(false)}><section className="report-dialog" role="dialog" aria-modal="true" aria-labelledby="report-title" onKeyDown={e=>{if(e.key==='Escape'&&!reportSending)setReportOpen(false);}} onClick={e=>e.stopPropagation()}><h2 id="report-title">Report this fan</h2><p>{sessionId?'Reports are stored for safety and abuse review. Submitting ends this conversation. A review workflow has not yet been confirmed.':'There is no active conversation to report.'}</p><form onSubmit={submitReport}><label>Reason<select autoFocus required value={reportReason} onChange={e=>setReportReason(e.target.value)}><option value="">Choose a reason</option><option value="harassment">Harassment or bullying</option><option value="hate_speech">Hate speech</option><option value="sexual_content">Sexual harassment or inappropriate behaviour</option><option value="threat">Threats or intimidation</option><option value="spam">Spam or scams</option><option value="other">Other</option></select></label><label>Explanation (optional)<textarea maxLength={1000} value={reportDetails} onChange={e=>setReportDetails(e.target.value)}/></label>{reportError&&<p className="field-error" role="alert">{reportError}</p>}<div><button type="button" disabled={reportSending} onClick={()=>setReportOpen(false)}>Cancel</button><button type="submit" disabled={reportSending||!reportReason||!sessionId}>{reportSending?'Submitting…':'Submit report'}</button></div></form></section></div>}
   </main>;

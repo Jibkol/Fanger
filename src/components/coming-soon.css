@@ -1,0 +1,32 @@
+/* Animated "Coming soon" panel — smooth entrance plus quiet looping motion. */
+.coming-soon{display:grid;justify-items:center;text-align:center;gap:14px;padding:clamp(30px,7vw,60px) clamp(18px,5vw,48px);background:#FFFEFA;border:1px solid #e5e2d9;border-radius:18px;animation:cs-in .65s cubic-bezier(.2,.7,.2,1) both}
+.coming-soon-art{position:relative;width:clamp(130px,34vw,170px);aspect-ratio:1;display:grid;place-items:center}
+.coming-soon-ball{width:52%;color:#2f4438;filter:drop-shadow(0 12px 18px rgba(41,45,48,.16));animation:cs-float 4.2s ease-in-out infinite}
+.coming-soon-ring{position:absolute;inset:0;border-radius:50%;border:1.5px solid #cfd8c9;opacity:0;animation:cs-pulse 3.2s ease-out infinite}
+.coming-soon-ring:nth-child(2){animation-delay:1.05s}
+.coming-soon-ring:nth-child(3){animation-delay:2.1s}
+.coming-soon-kicker{margin:6px 0 0;font-size:10px;letter-spacing:.22em;font-weight:800;color:#8b8a80;animation:cs-fade .6s .12s both}
+.coming-soon h2{margin:0;font:400 clamp(34px,9vw,52px)/1.02 Georgia,serif;letter-spacing:-.04em;color:#252b29;animation:cs-fade .6s .22s both}
+.coming-soon h2 em{font-style:italic;color:#768e7d}
+.coming-soon h2 span{color:#d37a58}
+.coming-soon-copy{margin:0;max-width:42ch;font-size:14px;line-height:1.7;color:#6f736b;animation:cs-fade .6s .32s both}
+.coming-soon-dots{display:flex;gap:8px;margin-top:4px}
+.coming-soon-dots i{width:7px;height:7px;border-radius:50%;background:#d37a58;animation:cs-bounce 1.5s ease-in-out infinite}
+.coming-soon-dots i:nth-child(2){animation-delay:.18s;background:#98a493}
+.coming-soon-dots i:nth-child(3){animation-delay:.36s;background:#2f4438}
+@keyframes cs-in{from{opacity:0;transform:translateY(22px) scale(.98)}to{opacity:1;transform:none}}
+@keyframes cs-float{0%,100%{transform:translateY(4px) rotate(-7deg)}50%{transform:translateY(-9px) rotate(7deg)}}
+@keyframes cs-pulse{0%{transform:scale(.5);opacity:.6}70%{opacity:.08}100%{transform:scale(1.12);opacity:0}}
+@keyframes cs-fade{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@keyframes cs-bounce{0%,100%{transform:translateY(0);opacity:.55}50%{transform:translateY(-7px);opacity:1}}
+@keyframes cs-shimmer{from{background-position:180% 0}to{background-position:-80% 0}}
+@supports((-webkit-background-clip:text) or (background-clip:text)){
+ .coming-soon h2 em{background:linear-gradient(100deg,#768e7d 20%,#b2d931 42%,#768e7d 64%);background-size:240% 100%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:cs-fade .6s .22s both,cs-shimmer 3.6s linear .8s infinite}
+}
+.coming-soon-groups .coming-soon-ring{border-color:#ccd6e4}
+.coming-soon-groups .coming-soon-ball{color:#1d3a5c}
+.coming-soon-groups .coming-soon-dots i:first-child{background:#034694}
+@media(prefers-reduced-motion:reduce){
+ .coming-soon,.coming-soon *{animation:none!important;transition:none!important}
+ .coming-soon h2 em{background:none!important;color:#768e7d}
+}

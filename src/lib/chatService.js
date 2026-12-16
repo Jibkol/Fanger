@@ -157,3 +157,26 @@ export async function submitFangerReport(sessionId,category,details) {
     return error ? unavailable('report_failed') : {ok:true,status:data};
   } catch { return unavailable('network_unavailable'); }
 }
+
+
+export function openFangerTypingChannel(sessionId, onTyping) {
+  if (!supabase || !sessionId) return null;
+  try {
+    const channel = supabase.channel(`typing:${sessionId}`, { config: { private: true, broadcast: { self: false } } });
+    channel.on('broadcast', { event: 'typing' }, () => onTyping()).subscribe();
+    let last = 0;
+    return {
+      notify() { const now = Date.now(); if (now - last < 2000) return; last = now; try { channel.send({ type: 'broadcast', event: 'typing', payload: {} }); } catch { /* ephemeral */ } },
+      close() { try { supabase.removeChannel(channel); } catch { /* ignore */ } },
+    };
+  } catch { return null; }
+}
+
+export async function getFangerActiveCount() {
+  if (!supabase) return null;
+  try {
+    const { data, error } = await supabase.rpc('get_fanger_active_count');
+    if (error || typeof data !== 'number') return null;
+    return data;
+  } catch { return null; }
+}
