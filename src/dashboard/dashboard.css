@@ -31,3 +31,27 @@
  .dash-cards{gap:12px}.dash-card{min-height:0;padding:20px;gap:18px}.dash-card h3{font-size:27px;line-height:1.1;margin:0 0 8px}.dash-card p{font-size:13px;line-height:1.5;margin:0}.dash-card button{min-height:44px}.dash-card-top svg{width:21px;height:21px}
  .dash-bottom{padding:16px 0}.groups-notice{padding:12px 14px}.groups-search{margin:20px 0 12px;padding:10px 12px;min-height:48px}.community-fixtures-link{min-height:44px;margin:8px 0}.groups-message{padding:16px}
 }
+
+/* Dashboard density for phones: same content, much smaller. The big design remains on PC. */
+@media(max-width:640px){
+ .dash-header{padding:10px 4%}.dash-logo{font-size:18px}
+ .dash-main{padding:10px 4% 16px}
+ .dash-welcome{padding:12px 0 8px;gap:12px}
+ .dash-welcome h1{font-size:clamp(23px,6.6vw,28px);line-height:1.03;margin:5px 0}
+ .dash-welcome>div>p:last-child{font-size:12px;margin-top:6px}
+ .dash-kicker{font-size:8px;letter-spacing:.12em}
+ .dash-club{padding:9px 11px;gap:9px}
+ .dash-club img,.dash-empty-crest{width:46px;height:46px}
+ .dash-club strong{font-size:15px}
+ .dash-club small{font-size:9px}
+ .dash-section-heading{margin:12px 0 6px}
+ .dash-section-heading h2{font-size:17px}
+ .dash-cards{gap:9px}
+ .dash-card{min-height:0;padding:11px 12px;gap:8px;border-radius:12px}
+ .dash-card h3{font-size:16px;margin:4px 0}
+ .dash-card p{font-size:11px;line-height:1.45}
+ .dash-card-top span{font-size:8px}.dash-card-top svg{width:19px;height:19px}
+ .dash-card .button{min-height:44px;padding:9px 11px;font-size:11px}
+ .dash-bottom{padding:10px 0}
+}
+

@@ -1,0 +1,375 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"/>
+<title>FANGER — Chat Prototype (simulated)</title>
+<style>
+  *{box-sizing:border-box}
+  html,body{height:100%}
+  body{margin:0;font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif;background:#F5F2EA;color:#2B2030;display:flex;flex-direction:column;overflow:hidden}
+  button{font:inherit;cursor:pointer}
+  .proto-banner{background:#2B2030;color:#fff;padding:7px 14px;font-size:10px;font-weight:800;letter-spacing:.14em;text-align:center}
+  .proto-banner span{opacity:.75;font-weight:600;letter-spacing:.06em}
+  .identity-strip{display:flex;align-items:center;gap:8px;padding:8px 14px;font-size:11px;color:#596470;background:#FFFEFA;border-bottom:1px solid #E2DED4}
+  .identity-strip b{color:#2B2030}
+  .fan-tabs{display:flex;gap:7px;padding:9px 12px;overflow-x:auto;background:#FFFEFA;border-bottom:1px solid #E2DED4}
+  .fan-tab{display:flex;align-items:center;gap:7px;flex:none;border:1px solid #E2DED4;border-radius:99px;background:#fff;padding:6px 12px 6px 7px;font-size:11px;font-weight:700;color:#2B2030;min-height:40px}
+  .fan-tab img{width:26px;height:26px;object-fit:contain;flex:none}
+  .fan-tab .crest-fallback{width:26px;height:26px;flex:none;border-radius:50%;background:#E2DED4;display:grid;place-items:center;font-size:10px;font-weight:800;color:#596470}
+  .fan-tab[aria-pressed=true]{background:#2B2030;color:#fff;border-color:#2B2030}
+  .fan-tab small{font-weight:600;opacity:.65;font-size:9px}
+  .chat-header{display:flex;align-items:center;gap:10px;padding:10px 14px 12px;background:#FFFEFA;border-bottom:1px solid #E2DED4}
+  .flag-chip{width:37px;height:37px;flex:none;border-radius:9px;background:#F1F0E8;display:grid;place-items:center;font-size:20px}
+  .chat-header .who{font-size:13px;font-weight:720;white-space:nowrap}
+  .chat-header .club{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:720;padding-left:11px;border-left:1px solid #E2DED4;min-width:0}
+  .chat-header .club img{width:29px;height:29px;object-fit:contain;flex:none}
+  .chat-header .club .crest-fallback{width:29px;height:29px;flex:none;border-radius:50%;background:#E2DED4;display:grid;place-items:center;font-size:11px;font-weight:800;color:#596470}
+  .chat-header .club span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .sim-pill{margin-left:auto;flex:none;font-size:8px;font-weight:800;letter-spacing:.12em;color:#596470;background:#F1F0E8;border-radius:99px;padding:5px 9px}
+  .stream{flex:1;min-height:0;overflow-y:auto;padding:14px 12px 8px;display:flex;flex-direction:column;gap:2px}
+  .day{display:flex;align-items:center;gap:10px;color:#817B80;font-size:9px;font-weight:760;letter-spacing:.13em;margin:2px 0 12px}
+  .day:before,.day:after{content:"";height:1px;background:#E2DED4;flex:1}
+  .row{display:flex;margin:7px 0}
+  .row.own{flex-direction:row-reverse}
+  .col{max-width:78%;min-width:0;position:relative}
+  .author{font-size:10px;color:#817B80;margin:0 0 3px 2px}
+  .row.own .author{text-align:right;margin:0 2px 3px 0}
+  .bubble-wrap{position:relative;touch-action:pan-y;cursor:pointer}
+  .swipe-cue{position:absolute;left:-34px;top:50%;transform:translateY(-50%);width:27px;height:27px;border-radius:50%;background:#e4ebf7;color:#456999;display:grid;place-items:center;font-size:15px;opacity:0;pointer-events:none;transition:opacity .12s}
+  .bubble{position:relative;font-size:15px;line-height:1.42;padding:9px 12px;border-radius:15px 15px 15px 4px;background:#000;color:#fff;overflow-wrap:anywhere}
+  .row.own .bubble{background:#6CABDD;color:#000;border-radius:15px 15px 4px 15px}
+  .quote{display:block;width:100%;text-align:left;border:0;border-left:3px solid #456999;background:rgba(255,255,255,.12);border-radius:7px;padding:6px 9px;margin:0 0 6px;cursor:pointer}
+  .row.own .quote{background:rgba(0,0,0,.10)}
+  .quote b{display:block;font-size:11px;margin-bottom:2px}
+  .quote span{display:block;font-size:11.5px;opacity:.8;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:210px}
+  .meta{float:right;display:inline-flex;align-items:center;gap:3px;margin:8px 0 0 12px;font-size:10px;line-height:1.2;color:rgba(255,255,255,.72);white-space:nowrap}
+  .row.own .meta{color:#000;opacity:.62}
+  .meta svg{width:14px;height:14px}
+  .badge{position:absolute;right:7px;bottom:-13px;display:flex;gap:3px;z-index:5}
+  .row.own .badge{left:7px;right:auto}
+  .badge button{display:inline-flex;align-items:center;gap:3px;min-height:24px;padding:1px 8px;border:1px solid #E2DED4;border-radius:99px;background:#FFFEFA;font-size:11px;color:#514851;box-shadow:0 3px 9px rgba(48,52,59,.08);cursor:pointer}
+  .badge button[aria-pressed=true]{background:#dbe9ff;border-color:#b7d2f7}
+  .tap-menu{position:absolute;top:-22px;right:6px;z-index:6;padding:2px 3px;background:#FFFEFA;border:1px solid #E2DED4;border-radius:12px;box-shadow:0 8px 22px rgba(48,52,59,.13);display:flex}
+  .tap-menu button{min-height:42px;padding:8px 13px;border:0;border-radius:9px;background:transparent;font-size:12px;font-weight:700;color:#45638b}
+  .tap-menu button:hover{background:#eef2f7}
+  .picker{position:absolute;top:-22px;right:6px;z-index:7;display:flex;flex-wrap:wrap;gap:2px;max-width:272px;padding:3px 4px;background:#FFFEFA;border:1px solid #E2DED4;border-radius:14px;box-shadow:0 8px 22px rgba(48,52,59,.13)}
+  .picker button{min-width:42px;min-height:42px;display:grid;place-items:center;font-size:20px;padding:4px;border:0;border-radius:9px;background:transparent}
+  .picker button:hover{background:#f1f0e8}
+  .picker button[aria-pressed=true]{background:#dbe9ff}
+  .typing .bubble{display:flex;gap:4px;align-items:center;min-height:36px}
+  .typing i{width:7px;height:7px;border-radius:50%;background:rgba(255,255,255,.7);animation:blink 1.2s infinite}
+  .typing i:nth-child(2){animation-delay:.2s}
+  .typing i:nth-child(3){animation-delay:.4s}
+  @keyframes blink{0%,60%,100%{opacity:.3}30%{opacity:1}}
+  .composer-area{background:#FFFEFA;border-top:1px solid #E2DED4;padding:8px 12px max(10px,env(safe-area-inset-bottom))}
+  .composer-note{display:block;font-size:11px;color:#596470;margin:0 2px 7px}
+  .reply-strip{display:none;align-items:center;gap:9px;border-left:3px solid #456999;background:#f4f6f2;border-radius:8px;padding:7px 10px;margin:0 0 8px}
+  .reply-strip.on{display:flex}
+  .reply-strip .rs-body{flex:1;min-width:0}
+  .reply-strip b{display:block;font-size:11px}
+  .reply-strip span{display:block;font-size:11px;color:#596470;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .reply-strip button{border:0;background:none;font-size:16px;color:#596470;padding:4px 8px}
+  .composer{display:flex;gap:8px;align-items:center}
+  .composer input{flex:1;min-width:0;min-height:46px;border:1px solid #E2DED4;border-radius:12px;background:#FFFEFA;padding:10px 14px;font-size:15px;color:#2B2030;outline:none}
+  .composer input::placeholder{color:#817B80}
+  .send{width:48px;height:48px;flex:none;border:0;border-radius:50%;background:#6CABDD;color:#000;display:grid;place-items:center}
+  .send:disabled{opacity:.45}
+  .proto-foot{background:#FFFEFA;border-top:1px solid #E2DED4;padding:8px 14px;font-size:9.5px;color:#817B80;display:flex;align-items:center;gap:6px}
+  .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+  @media(min-width:820px){.stream .col{max-width:520px}}
+</style>
+</head>
+<body>
+<div class="proto-banner">PROTOTYPE · SIMULATED FANS · NOTHING IS SENT, SAVED, OR MATCHED&nbsp;&nbsp;<span>— feel the chat before it ships</span></div>
+<div class="identity-strip">You:&nbsp;<b>🇳🇬 Nigerian</b>&nbsp;·&nbsp;Manchester City supporter&nbsp;·&nbsp;<span>chatting with fans from 5 countries</span></div>
+<div class="fan-tabs" id="fanTabs" role="tablist" aria-label="Choose a simulated fan"></div>
+<header class="chat-header">
+  <div class="flag-chip" id="hFlag" aria-hidden="true"></div>
+  <div class="who" id="hWho"></div>
+  <div class="club" id="hClub"></div>
+  <div class="sim-pill">SIMULATED FAN</div>
+</header>
+<div class="stream" id="stream" aria-live="polite"></div>
+<div class="composer-area">
+  <span class="composer-note">Be kind. Swipe a message to reply.</span>
+  <div class="reply-strip" id="replyStrip">
+    <div class="rs-body"><b id="rsAuthor"></b><span id="rsText"></span></div>
+    <button type="button" id="rsCancel" aria-label="Cancel reply">×</button>
+  </div>
+  <div class="composer">
+    <input id="input" type="text" placeholder="Type a message…" autocomplete="off"/>
+    <button class="send" id="send" aria-label="Send message">
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+    </button>
+  </div>
+</div>
+<div class="proto-foot">
+  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+  PROTOTYPE — sample conversations for design feel only. Real chats are matched live and deleted after they end. Nicknames follow the real rule: sourced where verified, otherwise “club + fan”.
+</div>
+
+<script>
+/* ---------- data: 5 fans, 5 countries, 5 clubs (sourced nicknames where verified, else "club + fan") ---------- */
+const REACTIONS = ['⚽','💙','❤️','😂','🔥','👏','🐐','😭','🤝','🏆','💀','😍'];
+const CHECK = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M2 13l5 5L14 7"/><path d="M9 13l5 5L21 7"/></svg>';
+
+const FANS = [
+  { id:'gooner', flag:'🏴󠁧󠁢󠁥󠁮󠁧󠁿', demonym:'English', country:'England', club:'Arsenal',
+    label:'Gooner', labelKind:'Sourced supporter name (arsenal.com)',
+    crest:'/images/club-catalog/fe1c296da5a2182c05657a60.webp', crestLetter:'A',
+    pool:['Up the Arsenal! Who is your favourite player then?','That second half was pure football.','Are you watching the game at the weekend?','The atmosphere sounded unreal on the broadcast.'] },
+  { id:'madridista', flag:'🇪🇸', demonym:'Spanish', country:'Spain', club:'Real Madrid',
+    label:'Madridista', labelKind:'Sourced supporter name (realmadrid.com)',
+    crest:'/images/club-catalog/95c9cfb3063aac19666c0336.webp', crestLetter:'R',
+    pool:['Hala Madrid! Big game energy from both sides.','Who do you think starts up front next time?','Football just hits different on a European night.','That pass deserved a goal, honestly.'] },
+  { id:'dortmund', flag:'🇩🇪', demonym:'German', country:'Germany', club:'Borussia Dortmund',
+    label:'Borussia Dortmund fan', labelKind:'Fallback — no verified nickname, so: club + fan',
+    crest:'/images/club-catalog/11aefd1fff5a2c4807c7c125.webp', crestLetter:'B',
+    pool:['The wall was bouncing tonight!','Who is your favourite player right now?','That counter-attack was so quick.','Bundesliga weekends are the best.'] },
+  { id:'nerazzurro', flag:'🇮🇹', demonym:'Italian', country:'Italy', club:'Inter Milan',
+    label:'Nerazzurro', labelKind:'Sourced supporter name (inter.it)',
+    crest:'/images/club-catalog/4340bca6f67f355cdcf0438b.webp', crestLetter:'I',
+    pool:['Forza Inter! The pressing was unreal.','Who is your club’s biggest legend?','Nothing beats a late winner.','Tactical games like that are underrated.'] },
+  { id:'mengao', flag:'🇧🇷', demonym:'Brazilian', country:'Brazil', club:'Flamengo',
+    label:'Flamengo fan', labelKind:'Fallback — no verified nickname in our sources, so: club + fan',
+    crest:'/images/club-catalog/a57243de5b4dcf52a4718c89.webp', crestLetter:'F',
+    pool:['Vamo Flamengo! That was samba football.','Who is your favourite number 10?','A full stadium day is something else.','Late goals are the best kind of drama.'] },
+];
+
+/* seeded sample conversations (clearly simulated) */
+const now = () => new Date().toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+let uid = 0;
+const conversations = {
+  gooner:[
+    {id:++uid, from:'them', text:'Up Chelsea! Did you watch the match last night?', time:'09:41 AM', reactions:{}, quote:null},
+    {id:++uid, from:'you', text:'I did — that second half was unreal 🔥', time:'09:42 AM', reactions:{'🔥':2, mine:'🔥'}, quote:null},
+    {id:++uid, from:'them', text:'Right?! The midfield completely changed the game.', time:'09:43 AM', reactions:{}, quote:{author:'You', text:'I did — that second half was unreal 🔥'}},
+  ],
+  madridista:[
+    {id:++uid, from:'them', text:'Hello from Madrid! Who do you support?', time:'10:02 AM', reactions:{}, quote:null},
+    {id:++uid, from:'you', text:'Manchester City — from Nigeria 🇳🇬', time:'10:03 AM', reactions:{'💙':1, mine:'💙'}, quote:null},
+    {id:++uid, from:'them', text:'A Nigerian City fan, love it. Who is your favourite player?', time:'10:04 AM', reactions:{}, quote:null},
+  ],
+  dortmund:[
+    {id:++uid, from:'them', text:'Hey! First time chatting with a fan from Nigeria.', time:'11:15 AM', reactions:{}, quote:null},
+    {id:++uid, from:'you', text:'Same here! How is the season feeling for Dortmund?', time:'11:16 AM', reactions:{}, quote:null},
+    {id:++uid, from:'them', text:'Promising! The young players are so exciting.', time:'11:17 AM', reactions:{'🔥':1, mine:null}, quote:null},
+  ],
+  nerazzurro:[
+    {id:++uid, from:'them', text:'Ciao! Which club has your heart?', time:'12:20 PM', reactions:{}, quote:null},
+    {id:++uid, from:'you', text:'Manchester City. You?', time:'12:21 PM', reactions:{}, quote:null},
+    {id:++uid, from:'them', text:'Inter, forever. Who is your club’s biggest legend?', time:'12:22 PM', reactions:{}, quote:{author:'You', text:'Manchester City. You?'}},
+  ],
+  mengao:[
+    {id:++uid, from:'them', text:'Oi! Football talk from Brazil 🇧🇷', time:'1:30 PM', reactions:{'👏':2, mine:'👏'}, quote:null},
+    {id:++uid, from:'you', text:'Hello from Lagos! Who is your favourite player?', time:'1:31 PM', reactions:{}, quote:null},
+    {id:++uid, from:'them', text:'So many to choose from… today it is our number 10.', time:'1:32 PM', reactions:{}, quote:null},
+  ],
+};
+
+let activeId = 'gooner';
+let replyTo = null;        // {id, author, text}
+let menuFor = null;        // message id with open tap menu
+let pickerFor = null;      // message id with open reaction picker
+const typing = {};
+
+const $ = id => document.getElementById(id);
+const stream = $('stream');
+
+function fan(id){ return FANS.find(f => f.id === id); }
+function esc(s){ return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+function crestHTML(f, cls){
+  return `<img class="${cls}" src="${f.crest}" alt="" onerror="this.outerHTML='<span class=\\'crest-fallback\\'>${f.crestLetter}</span>'"/>`;
+}
+
+function renderTabs(){
+  $('fanTabs').innerHTML = FANS.map(f => `
+    <button class="fan-tab" role="tab" data-id="${f.id}" aria-pressed="${f.id===activeId}" title="${esc(f.labelKind)}">
+      <img src="${f.crest}" alt="" onerror="this.outerHTML='<span class=\\'crest-fallback\\'>${f.crestLetter}</span>'"/>
+      ${f.flag} ${esc(f.label)}
+      <small>${esc(f.demonym)}</small>
+    </button>`).join('');
+  $('fanTabs').querySelectorAll('.fan-tab').forEach(b => b.addEventListener('click', () => {
+    activeId = b.dataset.id; menuFor = null; pickerFor = null; renderTabs(); renderHeader(); renderStream(true);
+  }));
+}
+
+function renderHeader(){
+  const f = fan(activeId);
+  $('hFlag').textContent = f.flag;
+  $('hWho').textContent = f.demonym;
+  $('hClub').innerHTML = `<img src="${f.crest}" alt="" onerror="this.outerHTML='<span class=\\'crest-fallback\\'>${f.crestLetter}</span>'"/><span>${esc(f.label)}</span>`;
+}
+
+function metaHTML(msg){
+  const tick = msg.from === 'you' ? CHECK : '';
+  const sr = msg.from === 'you' ? '<span class="sr-only">Saved · delivery unconfirmed</span>' : '';
+  return `<span class="meta"><time>${esc(msg.time)}</time>${tick}${sr}</span>`;
+}
+function badgeHTML(msg){
+  const entries = Object.entries(msg.reactions).filter(([k]) => k !== 'mine');
+  if (!entries.length) return '';
+  return `<div class="badge">${entries.map(([e, n]) =>
+    `<button type="button" data-react="${e}" data-id="${msg.id}" aria-pressed="${msg.reactions.mine===e}" aria-label="${e}, ${n} reactions">${e} ${n}</button>`).join('')}</div>`;
+}
+function tapUI(msg){
+  if (pickerFor === msg.id) {
+    return `<div class="picker" aria-label="Choose a reaction">${REACTIONS.map(e =>
+      `<button type="button" data-pick="${e}" data-id="${msg.id}" aria-pressed="${msg.reactions.mine===e}" aria-label="React ${e}">${e}</button>`).join('')}</div>`;
+  }
+  if (menuFor === msg.id) {
+    return `<div class="tap-menu"><button type="button" data-open="${msg.id}" aria-label="React to message">React</button></div>`;
+  }
+  return '';
+}
+
+function renderStream(scroll){
+  const f = fan(activeId);
+  const rows = conversations[activeId].map(msg => {
+    const quote = msg.quote ? `<button class="quote" type="button"><b>${esc(msg.quote.author)}</b><span>${esc(msg.quote.text)}</span></button>` : '';
+    return `
+      <div class="row ${msg.from === 'you' ? 'own' : ''}">
+        <div class="col">
+          <div class="author">${msg.from === 'you' ? 'You' : esc(f.label)}</div>
+          <div class="bubble-wrap" data-msg="${msg.id}">
+            <div class="swipe-cue" aria-hidden="true">↩</div>
+            <div class="bubble">${quote}<p style="margin:0">${esc(msg.text)}${metaHTML(msg)}</p>${badgeHTML(msg)}${tapUI(msg)}</div>
+          </div>
+        </div>
+      </div>`;
+  }).join('');
+  const typingRow = typing[activeId] ? `
+      <div class="row typing"><div class="col">
+        <div class="author">${esc(f.label)}</div>
+        <div class="bubble-wrap"><div class="bubble"><i></i><i></i><i></i></div></div>
+      </div></div>` : '';
+  stream.innerHTML = `<div class="day">TODAY · SAMPLE</div>${rows}${typingRow}`;
+  wireStream();
+  if (scroll !== false) requestAnimationFrame(() => { stream.scrollTop = stream.scrollHeight; });
+}
+
+function wireStream(){
+  stream.querySelectorAll('.badge button').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const msg = conversations[activeId].find(m => m.id === +b.dataset.id);
+    const emoji = b.dataset.react;
+    if (msg.reactions.mine === emoji) { msg.reactions[emoji] = Math.max(0, (msg.reactions[emoji] || 1) - 1); msg.reactions.mine = null; }
+    else {
+      if (msg.reactions.mine) msg.reactions[msg.reactions.mine] = Math.max(0, (msg.reactions[msg.reactions.mine] || 1) - 1);
+      msg.reactions[emoji] = (msg.reactions[emoji] || 0) + 1; msg.reactions.mine = emoji;
+    }
+    renderStream(false);
+  }));
+  stream.querySelectorAll('[data-pick]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    const msg = conversations[activeId].find(m => m.id === +b.dataset.id);
+    const emoji = b.dataset.pick;
+    if (msg.reactions.mine === emoji) { msg.reactions[emoji] = Math.max(0, (msg.reactions[emoji] || 1) - 1); msg.reactions.mine = null; }
+    else {
+      if (msg.reactions.mine) msg.reactions[msg.reactions.mine] = Math.max(0, (msg.reactions[msg.reactions.mine] || 1) - 1);
+      msg.reactions[emoji] = (msg.reactions[emoji] || 0) + 1; msg.reactions.mine = emoji;
+    }
+    pickerFor = null; menuFor = null;
+    renderStream(false);
+  }));
+  stream.querySelectorAll('[data-open]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    pickerFor = +b.dataset.open; menuFor = null;
+    renderStream(false);
+  }));
+  stream.querySelectorAll('.bubble-wrap[data-msg]').forEach(wrap => {
+    const id = +wrap.dataset.msg;
+    let sx = 0, dx = 0, dragging = false;
+    const cue = wrap.querySelector('.swipe-cue');
+    wrap.addEventListener('pointerdown', e => {
+      if (e.target.closest('.badge, .picker, .tap-menu, .quote')) return;
+      dragging = true; sx = e.clientX; dx = 0;
+      wrap.setPointerCapture(e.pointerId);
+    });
+    wrap.addEventListener('pointermove', e => {
+      if (!dragging) return;
+      dx = Math.max(0, Math.min(70, e.clientX - sx));
+      wrap.style.transform = `translateX(${dx}px)`;
+      if (cue) cue.style.opacity = Math.min(1, dx / 32);
+      if (cue) cue.style.background = dx > 50 ? '#d3e4ff' : '#e4ebf7';
+    });
+    const finish = () => {
+      if (!dragging) return;
+      dragging = false;
+      wrap.style.transition = 'transform .22s cubic-bezier(.18,.8,.25,1)';
+      wrap.style.transform = 'translateX(0)';
+      setTimeout(() => { wrap.style.transition = ''; }, 240);
+      const msg = conversations[activeId].find(m => m.id === id);
+      if (dx > 50 && msg) {
+        setReply(msg);
+      } else if (dx < 8) {
+        // tap: React chip only — reply happens by swiping
+        if (pickerFor === id) { pickerFor = null; menuFor = null; }
+        else if (menuFor === id) { menuFor = null; }
+        else { menuFor = id; pickerFor = null; }
+        renderStream(false);
+      }
+    };
+    wrap.addEventListener('pointerup', finish);
+    wrap.addEventListener('pointercancel', finish);
+    wrap.addEventListener('click', e => {
+      // let the quoted block scroll like the real app
+      if (e.target.closest('.quote')) {
+        e.stopPropagation();
+        const target = conversations[activeId].find(m => m.quote && m.id === id);
+        if (target) {
+          const quotedText = target.quote.text;
+          const original = conversations[activeId].find(m => m.text === quotedText);
+          if (original) stream.querySelector(`[data-msg="${original.id}"]`)?.scrollIntoView({behavior:'smooth', block:'center'});
+        }
+      }
+    });
+  });
+}
+
+function setReply(msg){
+  replyTo = { id: msg.id, author: msg.from === 'you' ? 'You' : fan(activeId).label, text: msg.text };
+  $('replyStrip').classList.add('on');
+  $('rsAuthor').textContent = replyTo.author;
+  $('rsText').textContent = replyTo.text;
+  $('input').focus();
+}
+function clearReply(){
+  replyTo = null;
+  $('replyStrip').classList.remove('on');
+}
+$('rsCancel').addEventListener('click', clearReply);
+
+function send(){
+  const input = $('input');
+  const text = input.value.trim();
+  if (!text) return;
+  const f = fan(activeId);
+  conversations[activeId].push({
+    id: ++uid, from: 'you', text, time: now(),
+    reactions: {}, quote: replyTo ? { author: replyTo.author, text: replyTo.text } : null,
+  });
+  input.value = '';
+  clearReply();
+  menuFor = null; pickerFor = null;
+  renderStream();
+  // simulated fan answers — clearly part of the prototype
+  const myId = activeId;
+  setTimeout(() => { typing[myId] = true; renderStream(); }, 800);
+  setTimeout(() => {
+    typing[myId] = false;
+    const pool = f.pool;
+    conversations[myId].push({ id: ++uid, from: 'them', text: pool[conversations[myId].length % pool.length], time: now(), reactions: {}, quote: null });
+    renderStream();
+  }, 2100);
+}
+$('send').addEventListener('click', send);
+$('input').addEventListener('keydown', e => { if (e.key === 'Enter') send(); });
+
+renderTabs();
+renderHeader();
+renderStream();
+</script>
+</body>
+</html>

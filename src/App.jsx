@@ -1,10 +1,13 @@
 import Skeleton from './components/Skeleton.jsx';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Check, ChevronDown, LockKeyhole, Menu, Search, ShieldCheck, WifiOff, X } from 'lucide-react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUpRight, Check, CheckCheck, ChevronDown, LockKeyhole, Menu, Search, ShieldCheck, WifiOff, X, Flag } from 'lucide-react';
 const OwnerPortal = lazy(() => import('./owner/OwnerPortal.jsx'));
 const TrustCentre = lazy(() => import('./trust/TrustCentre.jsx'));
 const Fixtures = lazy(() => import('./fixtures/Fixtures.jsx'));
 const Dashboard = lazy(() => import('./dashboard/Dashboard.jsx'));
+import TimeCreditRow from './timeCredit/TimeCreditRow.jsx';
+import TimeCreditAdModal from './timeCredit/TimeCreditAdModal.jsx';
+import { timeCredit, useTimeCredit } from './timeCredit/creditStore.js';
 const Groups = lazy(() => import('./dashboard/Groups.jsx'));
 import { saveProfileToCloud, deleteCloudProfile } from './lib/supabase.js';
 import { clubStories, playerMoments } from './landingGalleryData.js';
@@ -20,7 +23,7 @@ import { acquireSingleFlight } from './lib/singleFlight.js';
 import { isCurrentConversation } from './lib/conversationGuard.js';
 import { messageAttempt } from './lib/messageAttempt.js';
 import { messageFailureText } from './lib/messageErrors.js';
-import { DEMONYMS, SUPPORTER_IDENTITIES, clubSupporterName, countryDisplay } from './lib/fanIdentity.js';
+import { DEMONYMS, SUPPORTER_IDENTITIES, clubSupporterName, countryDisplay, countryFromName } from './lib/fanIdentity.js';
 import {DashboardNav} from './dashboard/Dashboard.jsx';
 import { summarizeReactions, nextReaction } from './lib/reactionUtils.js';
 import { updateReplySwipe } from './lib/replySwipe.js';
@@ -65,6 +68,15 @@ export default function App() {
     return () => { window.removeEventListener('online', up); window.removeEventListener('offline', down); window.removeEventListener('beforeinstallprompt', install); };
   }, []);
   useEffect(() => { if (!banner) return; const id=setTimeout(()=>setBanner(''),3200); return ()=>clearTimeout(id); }, [banner]);
+  // One-time country backfill: profiles saved before the country columns existed
+  // re-save once so the chat header can show the fan's country again.
+  useEffect(() => {
+    if (!profile || (!profile.country && !profile.countryIdentity)) return;
+    if (localStorage.getItem('fanger-country-synced-v1')) return;
+    let alive = true;
+    saveProfileToCloud(profile).then(r => { if (alive && r?.ok) localStorage.setItem('fanger-country-synced-v1', '1'); });
+    return () => { alive = false; };
+  }, [profile]);
   useEffect(() => {
     const ownerPath = isOwnerPath(window.location.pathname);
     if (screen === 'owner' && !ownerPath) history.pushState({}, '', '/owner-portal');
@@ -90,8 +102,17 @@ export default function App() {
     setProfile(person);
     navigate(editingIdentity?'/profile':'/dashboard');
     setEditingIdentity(false);
+    // Privacy-safe fan count: one anonymous aggregate increment per device (club + country only).
+    try {
+      const clubName = person.club?.name || (typeof person.club === 'string' ? person.club : '');
+      const countryLabel = (person.country && String(person.country).trim()) || person.countryIdentity || 'Unknown';
+      if (supabase && clubName && !localStorage.getItem('fanger-fan-counted')) {
+        localStorage.setItem('fanger-fan-counted', '1');
+        supabase.rpc('register_fan_club_country', { p_club_name: clubName, p_country_label: countryLabel }).then(() => {}, () => {});
+      }
+    } catch { /* counting is optional and silent */ }
     const cloud = await saveProfileToCloud(person);
-    if (cloud.ok) setBanner('Identity saved on this device. Your fan identity is synced.');
+    if (cloud.ok) setBanner('Identity saved on this device. Supported profile fields synced; country stays on this device.');
     else if (cloud.reason === 'anonymous_auth_unavailable') setBanner('Saved in this browser only. Cloud sync could not be completed because anonymous sign-in is disabled.');
     else if (cloud.reason === 'not_configured') setBanner('Saved in this browser only. Cloud sync is not configured.');
     else setBanner('Saved in this browser only. Cloud sync failed; no cloud save was confirmed.');
@@ -135,6 +156,7 @@ function Landing({onStart,onOwner,onInstall,onFixtures,onGroup,hasProfile,onResu
         <a href="#safety" onClick={()=>setMenuOpen(false)}>A safer kind of stranger chat</a>
         <button className="nav-quiet" onClick={()=>{setMenuOpen(false);onInstall();}}>Install app <ArrowDown size={14}/></button>
       </nav>
+      {menuOpen&&<button type="button" className="nav-backdrop" aria-label="Close menu" onClick={()=>setMenuOpen(false)}/>}
       <div className="header-actions">
         <button className="button button-dark button-small" onClick={cta}>{hasProfile?'Chat anonymously':'Find your people'}<ArrowUpRight size={15}/></button>
         <button className="menu-button" aria-label="Toggle menu" aria-controls="landing-navigation" aria-expanded={menuOpen} onClick={()=>setMenuOpen(!menuOpen)}>{menuOpen?<X/>:<Menu/>}</button>
@@ -204,6 +226,7 @@ function Onboarding({draft,setDraft,onBack,onFinish,editing=false}) {
   const [catalogError,setCatalogError]=useState('');
   const [errors,setErrors]=useState({});
   const [saving,setSaving]=useState(false);
+  const [agreed,setAgreed]=useState(()=>{try{return Boolean(localStorage.getItem('fanger-terms-accepted-v1'));}catch{return false;}});
   const [saveError,setSaveError]=useState('');
   const [playerConfirmed,setPlayerConfirmed]=useState(false);
   useEffect(()=>{
@@ -223,8 +246,10 @@ function Onboarding({draft,setDraft,onBack,onFinish,editing=false}) {
     if(!draft.club)next.club='Choose one club to continue.';
     if(!draft.player.trim())next.player='Choose your favorite player to continue.';
     if(!draft.years)next.years='Choose how long you have supported your team.';
+    if(!agreed)next.terms='Please agree to the Terms and Privacy Policy to continue.';
     setErrors(next);
     if(Object.keys(next).length){document.getElementById(`${Object.keys(next)[0]}-group`)?.focus();return;}
+    try{if(!localStorage.getItem('fanger-terms-accepted-v1'))localStorage.setItem('fanger-terms-accepted-v1',new Date().toISOString());}catch{}
     setSaving(true);setSaveError('');
     try {
       const result=await onFinish();
@@ -286,7 +311,7 @@ function Onboarding({draft,setDraft,onBack,onFinish,editing=false}) {
         <div className="question-head"><span className="question-num">05</span><div><span className="step-overline">MEMORY · OPTIONAL</span><h2 id="memory-heading">What is your favorite memory of your team?</h2><p>Write one short memory if you like.</p></div></div>
         <label className="sr-only" htmlFor="fan-memory">Your football memory (optional)</label><textarea id="fan-memory" className="plain-input textarea memory-input" maxLength={180} value={draft.why} onChange={e=>update('why',e.target.value)} placeholder="A family tradition, one impossible goal, the smell of the stadium…"/><div className="memory-meta"><span>Optional · up to 180 characters</span><span aria-live="polite">{draft.why.length}/180</span></div>
       </section>
-      <div className="submission-panel"><div className="privacy-box"><LockKeyhole size={16}/><p>Your answers create your fan identity. We’ll clearly tell you if a save or cloud sync cannot be confirmed.</p></div>{saveError&&<p className="save-error" role="alert">{saveError}</p>}<button className="button button-primary create-identity-button" type="submit" disabled={saving}>{saving?'Saving…':editing?'Save changes':'Create My Fan Identity'}<ArrowRight size={17}/></button><p className="required-hint">Club, favourite player and years supported are required. You can change these later.</p></div>
+      <div className="submission-panel"><div className="privacy-box"><LockKeyhole size={16}/><p>Your answers create your fan identity. We’ll clearly tell you if a save or cloud sync cannot be confirmed.</p></div><label className="terms-agree"><input type="checkbox" checked={agreed} onChange={e=>{setAgreed(e.target.checked);if(e.target.checked)setErrors(x=>({...x,terms:undefined}));}} aria-describedby="terms-error"/><span>I am 13 or older and I agree to the <a href="/terms.html" target="_blank" rel="noopener">Terms &amp; Conditions</a> and <a href="/privacy.html" target="_blank" rel="noopener">Privacy Policy</a>.</span></label>{errors.terms&&<p id="terms-error" className="field-error" role="alert">{errors.terms}</p>}{saveError&&<p className="save-error" role="alert">{saveError}</p>}<button className="button button-primary create-identity-button" type="submit" disabled={saving}>{saving?'Saving…':editing?'Save changes':'Create My Fan Identity'}<ArrowRight size={17}/></button><p className="required-hint">Club, favourite player and years supported are required. You can change these later.</p></div>
     </form>
   </main>;
 }
@@ -304,6 +329,7 @@ function Chat({profile,onHome}) {
   const [reactions,setReactions]=useState([]);
   const [interactionReady,setInteractionReady]=useState(false);
   const [reactionPicker,setReactionPicker]=useState(null);
+  const [actionsFor,setActionsFor]=useState(null);
   const [reportOpen,setReportOpen]=useState(false);
   const [reportReason,setReportReason]=useState('');
   const [reportDetails,setReportDetails]=useState('');
@@ -322,6 +348,8 @@ function Chat({profile,onHome}) {
   const [isFinding,setIsFinding]=useState(false);
   const [chatEnded,setChatEnded]=useState(false);
   const [matchFeedback,setMatchFeedback]=useState('');
+  const [timeExpired,setTimeExpired]=useState(false);
+  const [expireAd,setExpireAd]=useState(false);
   const [sessionId,setSessionId]=useState(null);
   const [liveUserId,setLiveUserId]=useState(null);
   const [livePartner,setLivePartner]=useState(null);
@@ -350,10 +378,11 @@ function Chat({profile,onHome}) {
     nickname:livePartner ? clubSupporterName(participantClub.name) : '',
     club:participantClub,
   };
-  const identityCountry=livePartner?.country_identity || livePartner?.country_code || null;
-  const partnerCountry=countryDisplay(identityCountry);
-  const countryLabel=partnerCountry?.name || livePartner?.country_name || identityCountry || (livePartner ? 'Country unavailable' : 'No active match');
-  const clubLabel=SUPPORTER_IDENTITIES[partner.club?.name]?.preferred || (partner.club?.name ? `${partner.club.name} supporter` : 'Fan');
+  const identityCountry=(livePartner?.country_identity||'').toUpperCase() || null;
+  const partnerCountry=countryDisplay(identityCountry) || countryFromName(livePartner?.country) || null;
+  const countryLabel=partnerCountry?.demonym || partnerCountry?.name || identityCountry || livePartner?.country || (livePartner ? 'Global fan' : 'No active match');
+  const clubNameLabel=SUPPORTER_IDENTITIES[partner.club?.name]?.preferred || partner.club?.name || 'Fan';
+  const clubFiller=SUPPORTER_IDENTITIES[partner.club?.name]?.preferred ? '' : ' supporter';
   const chooseReply=message=>{
     if((sessionId && interactionReady && !chatEnded)) {setReplyTo(message);setMatchFeedback('');return;}
     setMatchFeedback(sessionId ? 'Replies are unavailable until the chat interaction service is enabled.' : 'Replies are available in an active conversation.');
@@ -548,7 +577,7 @@ function Chat({profile,onHome}) {
       if(probe.ok&&['none','ended'].includes(probe.status)){localStorage.removeItem('fanger-active-session');setRecoveryChecked(true);}
       else{setMatchFeedback('Your conversation status has not been verified. Check your connection and try again.');return;}
     }
-    if(!sessionRef.current&&localStorage.getItem('fanger-active-session')&&recoveryChecked){setMatchFeedback('Your previous conversation has not been verified yet. Reload when connected before finding another fan.');return;}
+    if(!sessionRef.current&&localStorage.getItem('fanger-active-session')){setMatchFeedback('Your previous conversation has not been verified yet. Reload when connected before finding another fan.');return;}
     const release=acquireSingleFlight(skipInFlight);
     if(!release)return;
     try {
@@ -676,6 +705,17 @@ function Chat({profile,onHome}) {
     setCancelPending(false);setIsFinding(false);
     setMatchFeedback(result.ok?'Search stopped. A match already in progress may still need checking.':'Could not confirm leaving the queue. Reconnect and check your conversation before searching again.');
   };
+  // Chat time credit: runs only while a chat session is active; never resets on navigation or conversation change.
+  const credit=useTimeCredit();
+  useEffect(()=>{timeCredit.setActive(!!sessionId && !chatEnded && isOnline && !timeExpired);},[sessionId,chatEnded,isOnline,timeExpired]);
+  useEffect(()=>()=>timeCredit.setActive(false),[]);
+  useEffect(()=>timeCredit.onExpire(()=>{
+    const sid=sessionRef.current;
+    setChatEnded(true);setTimeExpired(true);
+    localStorage.removeItem('fanger-active-session');
+    if(sid)endFangerMatch(sid).catch(()=>{});
+  }),[]);
+  useEffect(()=>{if(timeExpired&&credit.secs>0)setTimeExpired(false);},[timeExpired,credit.secs]);
   const typingChannelRef=useRef(null);const typingTimerRef=useRef(null);const [activeCount,setActiveCount]=useState(null);
   useEffect(()=>{let alive=true;const load=async()=>{const n=await getFangerActiveCount();if(alive)setActiveCount(n)};load();const i=setInterval(load,30000);return()=>{alive=false;clearInterval(i)}},[]);
   useEffect(()=>{if(!sessionId||chatEnded)return;const ch=openFangerTypingChannel(sessionId,()=>{setTyping(true);clearTimeout(typingTimerRef.current);typingTimerRef.current=setTimeout(()=>setTyping(false),3500)});typingChannelRef.current=ch;return()=>{clearTimeout(typingTimerRef.current);ch?.close();typingChannelRef.current=null;setTyping(false)}},[sessionId,chatEnded]);
@@ -683,19 +723,21 @@ function Chat({profile,onHome}) {
   const focusedFeedback=connectionStatus==='reconnecting'?'Connection lost. Your chat is paused; this is not a Skip.':connectionStatus==='restored'&&sessionId?'Connection restored. Checking chat status and missed messages…':connectionStatus==='restored'?'Connection restored.':'';
   const disconnected=!isOnline;
   return <main className="chat-page" style={{'--team-chat':themeColor,'--team-chat-text':themeText}}>
+    <div className="conversation-safety" role="note"><strong>{sessionId&&!chatEnded?'Your conversation is safe':'Conversation status'}</strong><span>{sessionId&&!chatEnded?'Navigation does not end this chat. You can return while it remains eligible; recovery depends on the connection and service.':'An ended or expired conversation cannot be resumed automatically.'}</span></div>
     <section className="conversation conversation-redesigned" aria-label="Fan chat">
       <header className="partner-bar">
         <button className="chat-back" onClick={onHome} aria-label="Back to Fanger"><ArrowLeft size={18}/></button>
-        <div className="partner-country" aria-label={livePartner?`Fan country: ${countryLabel}`:'No active match'}><span className="country-flag" aria-hidden="true">{partnerCountry?.flag || '—'}</span><span>{countryLabel}</span></div>
-        <div className="partner-club" aria-label={`Supports ${partner.club.name}`}><Crest club={partner.club}/><span>{!livePartner?'—':clubLabel}</span></div>
-        <span className="sample-label">{sessionId?'FAN':hasRealChatHistory?'NO ACTIVE MATCH':'NO ACTIVE MATCH'}</span>
+        <div className="partner-country" aria-label={livePartner?`Fan country: ${countryLabel}`:'No active match'}><span className="country-flag" aria-hidden="true">{partnerCountry?.flag || (livePartner ? '🌍' : '—')}</span><span>{countryLabel}</span></div>
+        <div className="partner-club" aria-label={`Supports ${partner.club.name}`}><Crest club={partner.club}/><span>{!livePartner?'—':<>{clubNameLabel}{clubFiller&&<span className="partner-club-filler">{clubFiller}</span>}</>}</span></div>
+        
         <div className="active-users-count" role="status" aria-label={activeCount===null?"Online count unavailable":`${activeCount} fans online`}><span className="active-users-bar" aria-hidden="true"/><span className="active-users-copy"><b>ONLINE</b><strong>{activeCount===null?"—":activeCount}</strong></span></div>
-        <div className="chat-menu"><button type="button" className="chat-menu-trigger" aria-label="Chat menu" aria-expanded={menuOpen} onClick={()=>setChatMenuOpen(!menuOpen)}>⋮</button>{menuOpen&&<div className="chat-menu-list"><button type="button" onClick={()=>{setChatMenuOpen(false);setReportError('');setReportOpen(true);}}>Report</button></div>}</div>
+        <div className="chat-menu"><button type="button" className="chat-menu-trigger" aria-label="Chat menu" aria-expanded={menuOpen} onClick={()=>setChatMenuOpen(!menuOpen)}>⋮</button>{menuOpen&&<><button type="button" className="sheet-backdrop" aria-label="Close menu" onClick={()=>setChatMenuOpen(false)}/><div className="chat-menu-list sheet" role="menu"><span className="sheet-handle" aria-hidden="true"/><button type="button" role="menuitem" className="sheet-item sheet-danger" onClick={()=>{setChatMenuOpen(false);setReportError('');setReportOpen(true);}}><Flag size={18}/><span><b>Report this fan</b><small>Tell us about abuse or anything unsafe</small></span></button><button type="button" className="sheet-cancel" onClick={()=>setChatMenuOpen(false)}>Cancel</button></div></>}</div>
       </header>
-      {!sessionId&&!hasRealChatHistory&&<p className="sample-disclaimer">No conversation is connected. Use Find a fan to start searching.</p>}
+      <TimeCreditRow compact/>
       <div ref={streamRef} className="message-stream" aria-live="polite" aria-label="Conversation messages">
-        <div className="day-divider"><span>{sessionId?'CHAT':hasRealChatHistory?'CHAT ENDED':'NO ACTIVE CHAT'}</span></div>
-        {messages.map(message=>{const original=messages.find(m=>m.id===message.replyToId);const mine=reactions.find(r=>r.message_id===message.id&&r.user_id===liveUserId);const {counts}=summarizeReactions(reactions,message.id,liveUserId);return <div id={`message-${message.id}`} key={message.id} className={`message-row ${message.from==='you'?'message-own':''}`} onTouchStart={e=>startReplySwipe(e,message)} onTouchMove={e=>moveReplySwipe(e,message)} onTouchEnd={e=>endReplySwipe(e,message)} onTouchCancel={e=>endReplySwipe(e,message,true)}><div className={`message-swipe-content ${replySwipe.id===message.id&&replySwipe.dragging?'is-swiping':''}`} style={{'--reply-swipe-x':`${replySwipe.id===message.id?replySwipe.offset:0}px`,'--reply-swipe-opacity':replySwipe.id===message.id?Math.min(1,replySwipe.offset/32):0}}><span className={`reply-swipe-cue ${replySwipe.id===message.id&&replySwipe.armed?'is-armed':''}`} aria-hidden="true">↩</span><span className="message-author">{message.from==='you'?'You':partner.nickname||'Fan'}</span><div className="message-bubble">{message.replyToId&&<button type="button" className="quoted-message" onClick={()=>document.getElementById(`message-${message.replyToId}`)?.scrollIntoView({behavior:'smooth',block:'center'})}><b>{original?(original.from==='you'?'You':partner.nickname||'Fan'):'Original message unavailable'}</b><span>{original?.text?.slice(0,100)||''}</span></button>}<p>{message.text}</p></div><time>{message.createdAt?new Date(message.createdAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'Time unavailable'}</time>{<div className="message-actions"><button type="button" onClick={()=>chooseReply(message)} aria-label="Reply to message">↩ Reply</button>{sessionId&&interactionReady&&<button type="button" onClick={()=>setReactionPicker(reactionPicker===message.id?null:message.id)} aria-label="React to message" aria-expanded={reactionPicker===message.id}>React</button>}</div>}{Object.keys(counts).length>0&&<div className="reaction-counts">{Object.entries(counts).map(([emoji,count])=><button type="button" key={emoji} aria-label={`${emoji}, ${count} reactions${mine?.emoji===emoji?', your reaction':''}`} aria-pressed={mine?.emoji===emoji} onClick={()=>react(message.id,emoji)}>{emoji} {count}</button>)}</div>}{reactionPicker===message.id&&<div className="reaction-picker" aria-label="Choose a reaction">{FANGER_REACTIONS.map(emoji=><button type="button" key={emoji} aria-pressed={mine?.emoji===emoji} aria-label={`React ${emoji}`} onClick={()=>react(message.id,emoji)}>{emoji}</button>)}</div>}</div></div>})}
+        <div className="day-divider"><span>{sessionId?'CHAT':hasRealChatHistory?'CHAT ENDED':'NO ACTIVE CHAT'}</span></div>{sendPending&&<p className="connection-notice" role="status">Sending message…</p>}
+        {timeExpired&&<div className="tc-expire-card" role="alert"><div><b>Chat time expired</b><p>This conversation ended automatically. Watch an advertisement to get more time — then find a new fan to chat with.</p></div><button type="button" className="tc-row-add" onClick={()=>setExpireAd(true)}><span className="tc-ad-chip">AD</span> Add Time</button></div>}
+        {messages.map(message=>{const original=messages.find(m=>m.id===message.replyToId);const mine=reactions.find(r=>r.message_id===message.id&&r.user_id===liveUserId);const {counts}=summarizeReactions(reactions,message.id,liveUserId);const menuOpen=actionsFor===message.id;return <div id={`message-${message.id}`} key={message.id} className={`message-row ${message.from==='you'?'message-own':''}`} onTouchStart={e=>startReplySwipe(e,message)} onTouchMove={e=>moveReplySwipe(e,message)} onTouchEnd={e=>endReplySwipe(e,message)} onTouchCancel={e=>endReplySwipe(e,message,true)}><div className={`message-swipe-content ${replySwipe.id===message.id&&replySwipe.dragging?'is-swiping':''}`} style={{'--reply-swipe-x':`${replySwipe.id===message.id?replySwipe.offset:0}px`,'--reply-swipe-opacity':replySwipe.id===message.id?Math.min(1,replySwipe.offset/32):0}}><span className={`reply-swipe-cue ${replySwipe.id===message.id&&replySwipe.armed?'is-armed':''}`} aria-hidden="true">↩</span><span className="message-author">{message.from==='you'?'You':partner.nickname||'Fan'}</span><div className="message-bubble" onClick={()=>{setActionsFor(menuOpen?null:message.id);if(reactionPicker===message.id)setReactionPicker(null)}}>{message.replyToId&&<button type="button" className="quoted-message" onClick={e=>{e.stopPropagation();document.getElementById(`message-${message.replyToId}`)?.scrollIntoView({behavior:'smooth',block:'center'})}}><b>{original?(original.from==='you'?'You':partner.nickname||'Fan'):'Original message unavailable'}</b><span>{original?.text?.slice(0,100)||''}</span></button>}<p>{message.text}<span className="message-bubble-meta"><time>{message.createdAt?new Date(message.createdAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'Time unavailable'}</time>{message.from==='you'&&<><CheckCheck aria-hidden="true"/><span className="sr-only">Saved · delivery unconfirmed</span></>}</span></p>{Object.keys(counts).length>0&&<div className="reaction-badge">{Object.entries(counts).map(([emoji,count])=><button type="button" key={emoji} aria-label={`${emoji}, ${count} reactions${mine?.emoji===emoji?", your reaction":""}`} aria-pressed={mine?.emoji===emoji} onClick={e=>{e.stopPropagation();react(message.id,emoji)}}>{emoji} {count}</button>)}</div>}{menuOpen&&reactionPicker!==message.id&&sessionId&&interactionReady&&<div className="message-actions-floating"><button type="button" onClick={e=>{e.stopPropagation();setReactionPicker(message.id)}} aria-label="React to message" aria-expanded={reactionPicker===message.id}>React</button></div>}{reactionPicker===message.id&&<div className="reaction-picker" aria-label="Choose a reaction">{FANGER_REACTIONS.map(emoji=><button type="button" key={emoji} aria-pressed={mine?.emoji===emoji} aria-label={`React ${emoji}`} onClick={e=>{e.stopPropagation();react(message.id,emoji);setReactionPicker(null);setActionsFor(null)}}>{emoji}</button>)}</div>}</div></div></div>})}
         {typing&&<div className="message-row message-typing" role="status" aria-label="Fan is typing"><div><span className="message-author">Fan</span><div className="typing-bubble" aria-hidden="true"><i/><i/><i/></div><span className="sr-only">Fan is typing</span></div></div>}
         {focusedFeedback&&<p className="connection-notice" role="status">{focusedFeedback}</p>}
         {sessionId&&isOnline&&realtimeNotice(realtimeStatus)&&<p className="connection-notice" role="status">{realtimeNotice(realtimeStatus)}</p>}
@@ -704,7 +746,7 @@ function Chat({profile,onHome}) {
       </div>
       <div className="composer-wrap composer-wrap-redesigned">
         {replyTo&&<div className="reply-preview" role="status"><span><b>Replying to {replyTo.from==='you'?'yourself':partner.nickname||'Fan'}</b><br/>{replyTo.text.slice(0,100)}</span><button type="button" onClick={()=>setReplyTo(null)} aria-label="Cancel reply">×</button></div>}
-        <span className="composer-note">Be kind. Enjoy the football chat.</span>
+        <span className="composer-note">Be kind. Swipe a message to reply.</span>
         <div className={`composer composer-integrated ${skipMode?'skip-mode-active':''}`}>
           {skipMode ? <div className="full-swipe-surface" role="slider" tabIndex={0} aria-label="Swipe all the way to the right to skip" aria-describedby="skip-help" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(swipeProgress)} aria-valuetext={swipeProgress>=85?'Ready to skip. Tap or press Enter to confirm.':'Swipe from left to right to skip, or tap again to confirm.'} onClick={handleActiveSkipClick} onKeyDown={event=>{if(event.key==='Escape'){event.preventDefault();cancelSkipMode();}else if(event.key==='ArrowRight'){event.preventDefault();setSwipeProgress(value=>Math.min(100,value+20));}else if(event.key==='ArrowLeft'){event.preventDefault();setSwipeProgress(value=>Math.max(0,value-20));}else if(event.key==='Enter'||event.key===' '){event.preventDefault();confirmSkip();}}} onPointerDown={onSkipPointerDown} onPointerMove={onSkipPointerMove} onPointerUp={onSkipPointerUp} onPointerCancel={onSkipPointerCancel} style={{'--swipe-progress':`${swipeProgress}%`}}>
             <span className="full-swipe-track" aria-hidden="true"/><span className="full-swipe-fill" aria-hidden="true" style={{width:`${swipeProgress}%`}}/><span className="full-swipe-copy" aria-hidden="true">Swipe to skip →</span><span className="full-swipe-handle" style={{left:`calc(${swipeProgress}% - ${swipeProgress*0.36}px)`}} aria-hidden="true"><ArrowRight size={17}/></span>
@@ -720,6 +762,7 @@ function Chat({profile,onHome}) {
       </div>
       <footer className="conversation-footer conversation-footer-redesigned"><span><ShieldCheck size={14}/> Football banter, respectfully. · {sessionId?'Live messages are deleted after the chat ends.':'Connect with another fan to start a conversation.'}</span></footer>
     </section>
+    {expireAd&&<TimeCreditAdModal onClose={({claimed})=>{setExpireAd(false);setMatchFeedback(claimed?'1 hour added to your chat time. Find a fan to start a new conversation.':'Closed early — no chat time was added.');}}/>}
     {reportOpen&&<div className="report-overlay" onClick={()=>!reportSending&&setReportOpen(false)}><section className="report-dialog" role="dialog" aria-modal="true" aria-labelledby="report-title" onKeyDown={e=>{if(e.key==='Escape'&&!reportSending)setReportOpen(false);}} onClick={e=>e.stopPropagation()}><h2 id="report-title">Report this fan</h2><p>{sessionId?'Reports are stored for safety and abuse review. Submitting ends this conversation. A review workflow has not yet been confirmed.':'There is no active conversation to report.'}</p><form onSubmit={submitReport}><label>Reason<select autoFocus required value={reportReason} onChange={e=>setReportReason(e.target.value)}><option value="">Choose a reason</option><option value="harassment">Harassment or bullying</option><option value="hate_speech">Hate speech</option><option value="sexual_content">Sexual harassment or inappropriate behaviour</option><option value="threat">Threats or intimidation</option><option value="spam">Spam or scams</option><option value="other">Other</option></select></label><label>Explanation (optional)<textarea maxLength={1000} value={reportDetails} onChange={e=>setReportDetails(e.target.value)}/></label>{reportError&&<p className="field-error" role="alert">{reportError}</p>}<div><button type="button" disabled={reportSending} onClick={()=>setReportOpen(false)}>Cancel</button><button type="submit" disabled={reportSending||!reportReason||!sessionId}>{reportSending?'Submitting…':'Submit report'}</button></div></form></section></div>}
   </main>;
 }

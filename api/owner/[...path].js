@@ -138,6 +138,20 @@ async function adminRequest(config, path, { method = 'GET', body } = {}) {
   return { ok: response.ok, status: response.status, payload: await response.json().catch(() => null) };
 }
 
+async function adminAuthRequest(config, path, { method = 'GET', body } = {}) {
+  const response = await fetch(`${config.url}/auth/v1/${path}`, {
+    method,
+    headers: {
+      apikey: config.serviceKey,
+      Authorization: `Bearer ${config.serviceKey}`,
+      ...(body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    ...(body ? { body: JSON.stringify(body) } : {}),
+  });
+  const payload = await response.json().catch(() => ({}));
+  return { ok: response.ok, status: response.status, payload };
+}
+
 async function ownerRecord(config, userId) {
   const query = `owner_roles?select=user_id,role&user_id=eq.${encodeURIComponent(userId)}&limit=1`;
   const result = await adminRequest(config, query);
@@ -227,6 +241,8 @@ async function verifyOwner(req, config) {
   const claims = claimsFromJwt(session.access_token);
   if (!claims || claims.sub !== verified.payload.id) return { error: 'unauthenticated' };
   if (claims.aal !== 'aal2') {
+    // MFA is enforced as soon as a verified authenticator exists. A first-run
+    // owner without an enrolled factor keeps the password-verified session.
     const factors = await authRequest(config, 'factors', { token: session.access_token });
     const hasVerifiedTotp = (factors.payload?.factors || []).some(factor => factor.factor_type === 'totp' && factor.status === 'verified');
     if (hasVerifiedTotp) return { error: 'mfa_required' };
@@ -249,7 +265,56 @@ export default async function handler(req, res) {
   const mutation = method !== 'GET' && method !== 'HEAD';
   if (mutation && !sameOrigin(req)) return json(res, 403, { error: 'request_origin_rejected' });
   if (method === 'OPTIONS') return json(res, 204, {});
-  if (!['login', 'mfa', 'logout', 'session', 'overview', 'club-goat-matrix', 'reports', 'reports/review', 'setup'].includes(path)) return json(res, 404, { error: 'not_found' });
+  if (!['setup', 'login', 'mfa', 'logout', 'session', 'overview', 'club-goat-matrix', 'reports', 'reports/review'].includes(path)) return json(res, 404, { error: 'not_found' });
+
+  // First-run, one-time owner setup. No email or credential is built into the
+  // product: the first account created here becomes the owner account, and this
+  // route closes itself permanently as soon as any owner role exists.
+  if (path === 'setup' && method === 'POST') {
+    if (!allowLogin(req)) return json(res, 429, { error: 'login_temporarily_limited' });
+    if (!config.url || !config.anonKey || !config.serviceKey || !config.encryptionKey) return json(res, 503, { error: 'owner_auth_not_configured' });
+    let body;
+    try { body = await readBody(req); } catch { return json(res, 400, { error: 'invalid_request' }); }
+    const email = typeof body.email === 'string' ? body.email.trim().slice(0, 254) : '';
+    const password = typeof body.password === 'string' ? body.password : '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json(res, 400, { error: 'invalid_email' });
+    if (password.length < 12 || password.length > 1024) return json(res, 400, { error: 'weak_password' });
+    const existing = await adminRequest(config, 'owner_roles?select=user_id&limit=2').catch(() => ({ ok: false }));
+    if (!existing.ok || !Array.isArray(existing.payload)) return json(res, 503, { error: 'owner_auth_not_configured' });
+    if (existing.payload.length > 0) return json(res, 403, { error: 'setup_closed' });
+    const created = await adminAuthRequest(config, 'admin/users', { method: 'POST', body: { email, password, email_confirm: true } });
+    if (!created.ok || !created.payload?.id) {
+      return json(res, created.status === 422 ? 409 : 503, { error: created.status === 422 ? 'email_in_use' : 'owner_auth_not_configured' });
+    }
+    const userId = created.payload.id;
+    const claimed = await adminRequest(config, 'owner_roles', { method: 'POST', body: { user_id: userId, role: 'owner' } }).catch(() => ({ ok: false }));
+    if (!claimed.ok) {
+      await adminAuthRequest(config, `admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE' }).catch(() => null);
+      return json(res, 503, { error: 'owner_auth_not_configured' });
+    }
+    // Race guard: if a concurrent setup slipped in first, refuse and remove ours.
+    const verify = await adminRequest(config, 'owner_roles?select=user_id&limit=5').catch(() => ({ ok: false }));
+    const rows = Array.isArray(verify.payload) ? verify.payload : [];
+    if (rows.length !== 1 || rows[0].user_id !== userId) {
+      await adminRequest(config, `owner_roles?user_id=eq.${encodeURIComponent(userId)}`, { method: 'DELETE' }).catch(() => null);
+      await adminAuthRequest(config, `admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE' }).catch(() => null);
+      return json(res, 403, { error: 'setup_closed' });
+    }
+    if (!await writeAudit(config, userId, 'owner_setup')) {
+      await adminRequest(config, `owner_roles?user_id=eq.${encodeURIComponent(userId)}`, { method: 'DELETE' }).catch(() => null);
+      await adminAuthRequest(config, `admin/users/${encodeURIComponent(userId)}`, { method: 'DELETE' }).catch(() => null);
+      return json(res, 503, { error: 'audit_unavailable' });
+    }
+    const signIn = await authRequest(config, 'token?grant_type=password', { method: 'POST', body: { email, password } });
+    if (!signIn.ok || !signIn.payload.access_token) return json(res, 503, { error: 'owner_auth_not_configured' });
+    const session = {
+      access_token: signIn.payload.access_token,
+      refresh_token: signIn.payload.refresh_token,
+      expires_at: Math.floor(Date.now() / 1000) + Number(signIn.payload.expires_in || 3600),
+      cookie_expires_at: Date.now() + 8 * 60 * 60 * 1000,
+    };
+    return json(res, 200, { authenticated: true }, { 'Set-Cookie': cookieValue(req, cookieName(req), sealSession(session, config.encryptionKey), 8 * 60 * 60) });
+  }
   if (path === 'login' && method === 'POST') {
     if (!allowLogin(req)) return json(res, 429, { error: 'login_temporarily_limited' });
     if (!config.url || !config.anonKey || !config.encryptionKey) return json(res, 503, { error: 'owner_auth_not_configured' });
@@ -276,45 +341,13 @@ export default async function handler(req, res) {
       const factors = await authRequest(config, 'factors', { token: session.access_token });
       const verifiedTotp = (factors.payload?.factors || []).find(factor => factor.factor_type === 'totp' && factor.status === 'verified');
       if (verifiedTotp) {
+        // The MFA step is required only when a verified authenticator is
+        // enrolled. A first-run owner signs in with the strong password alone.
         const pending = { ...session, factor_id: verifiedTotp.id, cookie_expires_at: Date.now() + 5 * 60 * 1000 };
         return json(res, 200, { mfa_required: true }, { 'Set-Cookie': cookieValue(req, pendingName(req), sealSession(pending, config.encryptionKey), 300) });
       }
     }
     if (!await writeAudit(config, user.payload.id, 'owner_login')) return json(res, 503, { error: 'audit_unavailable' });
-    return json(res, 200, { authenticated: true }, { 'Set-Cookie': cookieValue(req, cookieName(req), sealSession(session, config.encryptionKey), 8 * 60 * 60) });
-  }
-
-  if (path === 'setup' && method === 'POST') {
-    if (!allowLogin(req)) return json(res, 429, { error: 'login_temporarily_limited' });
-    if (!config.url || !config.anonKey || !config.serviceKey || !config.encryptionKey) return json(res, 503, { error: 'owner_auth_not_configured' });
-    const existing = await adminRequest(config, 'owner_roles?select=user_id&limit=1').catch(() => ({ ok: false }));
-    if (!existing.ok || !Array.isArray(existing.payload)) return json(res, 503, { error: 'owner_auth_not_configured' });
-    if (existing.payload.length > 0) return json(res, 403, { error: 'setup_closed' });
-    let body;
-    try { body = await readBody(req); } catch { return json(res, 400, { error: 'invalid_request' }); }
-    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 254) : '';
-    const password = typeof body.password === 'string' ? body.password : '';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json(res, 400, { error: 'invalid_email' });
-    if (password.length < 12 || password.length > 128) return json(res, 400, { error: 'weak_password' });
-    const created = await fetch(`${config.url}/auth/v1/admin/users`, {
-      method: 'POST',
-      headers: { apikey: config.serviceKey, Authorization: `Bearer ${config.serviceKey}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email, password, email_confirm: true }),
-    }).catch(() => null);
-    const createdBody = created ? await created.json().catch(() => null) : null;
-    if (!created || !created.ok || !createdBody?.id) return json(res, created?.status === 422 ? 409 : 503, { error: created?.status === 422 ? 'email_in_use' : 'owner_auth_not_configured' });
-    const rollback = async () => { await fetch(`${config.url}/auth/v1/admin/users/${createdBody.id}`, { method: 'DELETE', headers: { apikey: config.serviceKey, Authorization: `Bearer ${config.serviceKey}` } }).catch(() => null); };
-    const role = await adminRequest(config, 'owner_roles', { method: 'POST', body: { user_id: createdBody.id, role: 'owner' } });
-    if (!role.ok) { await rollback(); return json(res, role.status === 409 ? 403 : 503, { error: role.status === 409 ? 'setup_closed' : 'owner_auth_not_configured' }); }
-    await writeAudit(config, createdBody.id, 'owner_setup');
-    const signIn = await authRequest(config, 'token?grant_type=password', { method: 'POST', body: { email, password } });
-    if (!signIn.ok || !signIn.payload.access_token) return json(res, 503, { error: 'owner_auth_not_configured' });
-    const session = {
-      access_token: signIn.payload.access_token,
-      refresh_token: signIn.payload.refresh_token,
-      expires_at: Math.floor(Date.now() / 1000) + Number(signIn.payload.expires_in || 3600),
-      cookie_expires_at: Date.now() + 8 * 60 * 60 * 1000,
-    };
     return json(res, 200, { authenticated: true }, { 'Set-Cookie': cookieValue(req, cookieName(req), sealSession(session, config.encryptionKey), 8 * 60 * 60) });
   }
 
@@ -361,12 +394,15 @@ export default async function handler(req, res) {
 
   if (path === 'session' && method === 'GET') {
     if (!config.url || !config.anonKey || !config.serviceKey || !config.encryptionKey) return json(res, 503, { error: 'owner_auth_not_configured' });
+    const visitor = !cookies(req)[cookieName(req)] && !cookies(req)[pendingName(req)];
+    if (visitor) {
+      // Fresh visit: if no owner account exists yet, tell the portal to open
+      // the one-time setup form instead of a sign-in form.
+      const owners = await adminRequest(config, 'owner_roles?select=user_id&limit=1').catch(() => ({ ok: false }));
+      if (owners.ok && Array.isArray(owners.payload) && owners.payload.length === 0) return json(res, 200, { setup_required: true });
+    }
     const auth = await verifyOwner(req, config);
     if (req.ownerSetCookie) res.setHeader('Set-Cookie', req.ownerSetCookie);
-    if (auth.error === 'unauthenticated' || auth.error === 'forbidden') {
-      const existing = await adminRequest(config, 'owner_roles?select=user_id&limit=1').catch(() => null);
-      if (existing?.ok && Array.isArray(existing.payload) && existing.payload.length === 0) return json(res, 200, { setup_required: true });
-    }
     if (auth.error === 'unauthenticated') return json(res, 401, { error: 'authentication_required' });
     if (auth.error === 'mfa_required') return json(res, 428, { error: 'owner_mfa_required' });
     if (auth.error === 'forbidden') return json(res, 403, { error: 'access_denied' });
@@ -511,7 +547,7 @@ export default async function handler(req, res) {
     });
   }
 
-  return json(res, 405, { error: 'method_not_allowed' }, { Allow: path === 'session' || path === 'overview' || path === 'club-goat-matrix' ? 'GET' : 'POST' });
+  return json(res, 405, { error: 'method_not_allowed' }, { Allow: path === 'session' || path === 'overview' || path === 'club-goat-matrix' || path === 'reports' ? 'GET' : 'POST' });
 }
 
 export const __test = { sealSession, openSession, claimsFromJwt, sameOrigin, cookieValue, cookieName };

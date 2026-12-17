@@ -30,3 +30,11 @@
  .coming-soon,.coming-soon *{animation:none!important;transition:none!important}
  .coming-soon h2 em{background:none!important;color:#768e7d}
 }
+
+/* Compact panels on phones. */
+@media(max-width:640px){
+ .coming-soon{padding:15px;gap:10px}
+ .coming-soon-copy h3{font-size:18px}
+ .coming-soon-copy p{font-size:11.5px;line-height:1.5}
+ .coming-soon-kicker{font-size:8px}
+}

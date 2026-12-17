@@ -6,7 +6,7 @@ const nodeScript='scripts/staging/migration-static-check.mjs';
 const run=(args=[])=>spawnSync(process.execPath,[nodeScript,...args],{encoding:'utf8'});
 test('static audit inventories ordered versions and blocks unverified send migration',()=>{
   const r=run();assert.equal(r.status,0);const data=JSON.parse(r.stdout);
-  assert.equal(data.mode,'static-only-no-database');assert.equal(data.manifest.length,9);
+  assert.equal(data.mode,'static-only-no-database');assert.equal(data.manifest.length,10); // one entry per supabase/migrations/*.sql
   assert.equal(data.ready,false);assert.ok(data.checks.some(x=>x.name.includes('send_fanger_message')&&x.pass));
   assert.ok(data.checks.some(x=>x.name.includes('awaiting security review')&&!x.pass));
   assert.ok(data.manifest.every(x=>/^[a-f0-9]{64}$/.test(x.sha256)));

@@ -27,7 +27,7 @@ const NAV = [
 ];
 
 const META = {
-  '': ['Owner Command Centre', 'A measured view of FANGER. No source, no number.'],
+  '': ['Owner Command Centre', 'A measured view of FANGER across the live data source.'],
   audience: ['Global audience', 'Understand reach without confusing connection location with identity.'],
   clubs: ['Club intelligence', 'Explore the catalogue; supporter metrics await verified event data.'],
   fans: ['Fan management', 'Manage anonymous fan identities without opening private conversations.'],
@@ -104,7 +104,7 @@ const PAGE_COPY = {
   settings: {
     eyebrow: 'OWNER ACCESS · SECURITY · PREFERENCES',
     metrics: ['Owner sessions', 'MFA assurance', 'Audit events', 'Staff roles'],
-    panels: [['Owner access', 'No owner identity has been provisioned for this environment. Public owner registration is not offered.'], ['Staff permissions', 'RBAC roles and scoped permissions require a reviewed migration and server-side implementation.'], ['Audit trail', 'The existing audit table has no connected dashboard event pipeline.']],
+    panels: [['Owner access', 'The owner account is created once through first-time setup on this portal. Nothing is pre-provisioned and no operator email is built into the product.'], ['Staff permissions', 'RBAC roles and scoped permissions require a reviewed migration and server-side implementation.'], ['Audit trail', 'Sign-in, setup and owner actions are recorded in the server audit log; the dashboard pipeline for it is pending.']],
   },
 };
 
@@ -120,31 +120,18 @@ async function requestOwner(path, options = {}) {
 }
 
 function BrandMark() {
-  return <span className="oc-brand-lockup"><span className="oc-mark"><i/><i/><i/><i/></span><span>FANGER<span className="oc-brand-dot">.</span></span></span>;
+  return <span className="oc-brand-lockup"><img className="oc-logo-image" src="/fanger-logo.png" alt="" aria-hidden="true"/><span>FANGER<span className="oc-brand-dot">.</span></span></span>;
 }
 
-function AuthGate({ status, onSignIn, onVerify, onRefresh, onBack, onDemo }) {
+function AuthGate({ status, onSignIn, onSetup, onVerify, onRefresh, onBack, onDemo }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [pendingMfa, setPendingMfa] = useState(false);
   const [backendReady, setBackendReady] = useState(true);
-  const [setupRequired, setSetupRequired] = useState(false);
-  const [confirm, setConfirm] = useState('');
-  useEffect(() => { let alive = true; requestOwner('session').then(({ payload }) => { if (alive && payload?.setup_required) setSetupRequired(true); }).catch(() => {}); return () => { alive = false; }; }, []);
-  const submitSetup = async event => {
-    event.preventDefault(); setError('');
-    if (password !== confirm) { setError('The two passwords do not match.'); return; }
-    setBusy(true);
-    const { response, payload } = await requestOwner('setup', { method: 'POST', body: JSON.stringify({ email, password }) });
-    setBusy(false);
-    if (response.ok && payload.authenticated) { setSetupRequired(false); onRefresh(); return; }
-    const messages = { setup_closed: 'Setup is already complete. Sign in instead.', email_in_use: 'That email is already registered.', weak_password: 'Use a password of at least 12 characters.', invalid_email: 'Enter a valid email address.', owner_auth_not_configured: 'Owner setup is not configured on the server yet.', login_temporarily_limited: 'Too many attempts. Wait a few minutes and try again.' };
-    setError(messages[payload?.error] || 'Setup could not be completed. Try again.');
-    if (payload?.error === 'setup_closed') setSetupRequired(false);
-  };
 
   useEffect(() => { if (status === 'unconfigured') setBackendReady(false); }, [status]);
   const submitLogin = async event => {
@@ -153,6 +140,15 @@ function AuthGate({ status, onSignIn, onVerify, onRefresh, onBack, onDemo }) {
     setBusy(false);
     if (result.ok && result.mfa) setPendingMfa(true);
     else if (!result.ok) { setBackendReady(result.code !== 'owner_auth_not_configured'); setError(result.message); }
+  };
+  const setupMode = status === 'setup';
+  const submitSetup = async event => {
+    event.preventDefault(); setBusy(true); setError('');
+    if (password.length < 12) { setBusy(false); setError('Use a password of at least 12 characters.'); return; }
+    if (password !== confirmPassword) { setBusy(false); setError('The passwords do not match.'); return; }
+    const result = await onSetup(email, password);
+    setBusy(false);
+    if (!result.ok) setError(result.message);
   };
   const submitMfa = async event => {
     event.preventDefault(); setBusy(true); setError('');
@@ -167,16 +163,18 @@ function AuthGate({ status, onSignIn, onVerify, onRefresh, onBack, onDemo }) {
       <BrandMark/>
       <div className="oc-auth-overline"><span className="oc-live-dot"/> PRIVATE OPERATIONS</div>
       <h1>FANGER Owner<br/><em>Command Centre</em></h1>
-      <p className="oc-auth-copy">This portal is for manually provisioned, authorised operators. There is no public owner registration.</p>
+      {setupMode
+        ? <p className="oc-auth-copy"><b>One-time owner setup.</b> The account you create now becomes the FANGER owner account. No email or password is built into the product — this form appears only while no owner account exists.</p>
+        : <p className="oc-auth-copy">Sign in with the owner account created during first-time setup. Access is restricted and every sign-in is audited.</p>}
       {!backendReady && <div className="oc-inline-alert"><AlertTriangle size={16}/><span>Owner authentication is not configured in this environment. No dashboard data is available.</span></div>}
-      {setupRequired ? <form className="oc-auth-form" onSubmit={submitSetup}>
-        <p className="oc-auth-copy"><b>One-time setup.</b> No owner exists yet. The email and password you enter now become the only owner account, and this form then closes permanently.</p>
+      {setupMode ? <form className="oc-auth-form" onSubmit={submitSetup}>
         <label htmlFor="owner-setup-email">Owner email</label>
-        <input id="owner-setup-email" type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="you@example.com"/>
-        <label htmlFor="owner-setup-password">Password (12+ characters)</label>
-        <input id="owner-setup-password" type="password" autoComplete="new-password" minLength={12} value={password} onChange={e=>setPassword(e.target.value)} required/>
+        <input id="owner-setup-email" type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="owner@yourdomain.com"/>
+        <label htmlFor="owner-setup-password">Password</label>
+        <input id="owner-setup-password" type="password" autoComplete="new-password" minLength={12} value={password} onChange={e=>setPassword(e.target.value)} required placeholder="At least 12 characters"/>
         <label htmlFor="owner-setup-confirm">Confirm password</label>
-        <input id="owner-setup-confirm" type="password" autoComplete="new-password" minLength={12} value={confirm} onChange={e=>setConfirm(e.target.value)} required/>
+        <input id="owner-setup-confirm" type="password" autoComplete="new-password" minLength={12} value={confirmPassword} onChange={e=>setConfirmPassword(e.target.value)} required placeholder="Repeat the password"/>
+        <p className="oc-auth-hint">This is the only time this form is offered. Choose a strong password you keep safely — it protects the whole operation.</p>
         <button className="oc-primary-btn" disabled={busy}>{busy?'Creating owner account…':'Create owner account'}<ArrowRight size={16}/></button>
       </form> : pendingMfa ? <form className="oc-auth-form" onSubmit={submitMfa}>
         <label htmlFor="owner-code">Authenticator verification code</label>
@@ -191,7 +189,7 @@ function AuthGate({ status, onSignIn, onVerify, onRefresh, onBack, onDemo }) {
         <button className="oc-primary-btn" disabled={busy}>{busy?'Verifying access…':'Sign in securely'}<ArrowRight size={16}/></button>
       </form>}
       {error && <p className="oc-auth-error" role="alert">{error}</p>}
-      <div className="oc-auth-foot"><LockKeyhole size={13}/><span>Server-verified role · MFA required · Activity audited</span></div>
+      <div className="oc-auth-foot"><LockKeyhole size={13}/><span>Server-verified role · Authenticator MFA when enrolled · Activity audited</span></div>
       <button className="oc-retry-link" onClick={onRefresh}>Check access again</button>
       {import.meta.env.DEV&&<div className="oc-local-demo-entry"><span>Need a walkthrough?</span><button type="button" onClick={onDemo}>Open local UI demo</button><small>Preview only. This does not sign you in or load live data.</small></div>}
     </div>
@@ -224,7 +222,7 @@ function MetricCard({ title, source, data, accent = false }) {
     <div className="oc-metric-top"><span>{title}</span><button aria-label={`${title} information`} title={`Source: ${data?.source || source}`}><CircleHelp size={14}/></button></div>
     <strong className={`oc-metric-value ${measured?'oc-measured-value':''}`}>{value}</strong>
     <div className="oc-metric-foot"><span className={`oc-unavailable-pill ${measured?'oc-measured-pill':''}`}><i/>{stateLabel}</span><span className="oc-metric-source" title={data?.source || source}>{data?.source || source}</span></div>
-    <small className="oc-metric-updated">{data?.updated_at?`Updated ${new Date(data.updated_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}`:'No source timestamp'}{comparisonLabel&&<span className="oc-metric-comparison"> · {comparisonLabel}</span>}</small>
+    <small className="oc-metric-updated">{data?.updated_at?`Updated ${new Date(data.updated_at).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'})}`:'Awaiting first update'}{comparisonLabel&&<span className="oc-metric-comparison"> · {comparisonLabel}</span>}</small>
   </article>;
 }
 
@@ -332,7 +330,6 @@ function ModulePage({ slug, onNavigate, authMode }) {
   </>;
 }
 
-
 function ReportsReview({ authMode }) {
   const [state,setState]=useState(authMode==='authorised'?'loading':'unavailable');
   const [rows,setRows]=useState([]);
@@ -360,6 +357,7 @@ function ReportsReview({ authMode }) {
     </article>)}
   </section>;
 }
+
 
 function SettingCard({ icon: Icon, title, status, detail }) {
   return <article className="oc-setting-card"><span className="oc-setting-icon"><Icon size={17}/></span><div><span className="oc-section-eyebrow">{status}</span><h3>{title}</h3><p>{detail}</p></div><MoreHorizontal size={16}/></article>;
@@ -437,6 +435,7 @@ export default function OwnerPortal({ onHome }) {
       if(!alive)return;
       setRefreshedAt(new Date().toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}));
       if(response.ok&&payload.authenticated===true){setAuth('authorised');setApiError('');}
+      else if(response.ok&&payload.setup_required===true)setAuth('setup');
       else if(response.status===401)setAuth('signed-out');
       else if(response.status===403)setAuth('denied');
       else if(response.status===428)setAuth('mfa-required');
@@ -465,9 +464,17 @@ export default function OwnerPortal({ onHome }) {
       const {response,payload}=await requestOwner('login',{method:'POST',body:JSON.stringify({email,password})});
       if(response.ok&&payload.mfa_required===true)return {ok:true,mfa:true};
       if(response.ok&&payload.authenticated===true){setAuth('authorised');return {ok:true};}
-      const errors={owner_auth_not_configured:'Owner sign-in is not configured yet.',owner_mfa_enrollment_required:'This provisioned owner must enrol a verified authenticator before portal access.',access_denied:'Access could not be verified. Check the provisioned owner credentials or contact the system owner.',audit_unavailable:'The audit service is unavailable; sign-in was not completed.'};
+      const errors={owner_auth_not_configured:'Owner sign-in is not configured yet.',owner_mfa_enrollment_required:'Enrol a verified authenticator on the owner account to continue.',access_denied:'Access could not be verified. Check your owner credentials.',audit_unavailable:'The audit service is unavailable; sign-in was not completed.'};
       return {ok:false,code:payload.error,message:errors[payload.error]||'Sign-in could not be completed. Try again later.'};
     }catch{return {ok:false,code:'network_unavailable',message:'The owner authentication service could not be reached.'};}
+  };
+  const setup=async(email,password)=>{
+    try{
+      const {response,payload}=await requestOwner('setup',{method:'POST',body:JSON.stringify({email,password})});
+      if(response.ok&&payload.authenticated===true){setAuth('authorised');return {ok:true};}
+      const errors={setup_closed:'The owner account already exists. Sign in instead.',email_in_use:'That email is already registered. Sign in instead.',weak_password:'Use a password of at least 12 characters.',invalid_email:'Enter a valid email address.',owner_auth_not_configured:'Owner setup is not configured in this environment.',audit_unavailable:'The audit service is unavailable; setup was not completed.',login_temporarily_limited:'Too many attempts. Wait a minute and try again.'};
+      return {ok:false,code:payload.error,message:errors[payload.error]||'Setup could not be completed. Try again later.'};
+    }catch{return {ok:false,code:'network_unavailable',message:'The owner setup service could not be reached.'};}
   };
   const verifyMfa=async code=>{
     try{
@@ -486,7 +493,7 @@ export default function OwnerPortal({ onHome }) {
   if(auth!=='authorised'&&auth!=='local-demo'){
     if(auth==='denied')return <main className="oc-auth-screen"><div className="oc-checking-card"><span className="oc-denied-icon"><LockKeyhole size={20}/></span><h1>Access unavailable</h1><p>This portal is restricted. If you believe you should have access, contact the system owner.</p><button className="oc-primary-btn" onClick={onHome}>Return to FANGER<ArrowLeft size={15}/></button></div></main>;
     const status=auth==='unconfigured'?'unconfigured':auth;
-    return <AuthGate status={status} onSignIn={login} onVerify={verifyMfa} onRefresh={refresh} onBack={onHome} onDemo={enterLocalDemo}/>;
+    return <AuthGate status={status} onSignIn={login} onSetup={setup} onVerify={verifyMfa} onRefresh={refresh} onBack={onHome} onDemo={enterLocalDemo}/>;
   }
 
   const page=Object.hasOwn(META,route)?route:'';

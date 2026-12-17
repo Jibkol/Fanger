@@ -255,7 +255,7 @@ test('refresh preserves absolute session expiry and only sets cookie after role 
       const path=String(url);
       if(path.includes('token?grant_type=refresh_token'))return Response.json({access_token:token(id,'aal2'),refresh_token:'new',expires_in:3600});
       if(path.endsWith('/auth/v1/user'))return Response.json({id});
-      if(path.includes('/rest/v1/owner_roles?'))return Response.json(path.includes('user_id=eq.')?(ownerAllowed?[{user_id:id,role:'owner'}]:[]):[{user_id:'existing-owner',role:'owner'}]);
+      if(path.includes('/rest/v1/owner_roles?'))return Response.json(ownerAllowed?[{user_id:id,role:'owner'}]:[]);
       throw new Error('Unexpected request');
     };
     try {
@@ -287,28 +287,79 @@ test('owner login rejects oversized or non-object preparsed requests before auth
   });
 });
 
-
-test('first-run setup is offered only while no owner exists and closes afterwards', async () => {
-  await withOwnerEnv(async()=>{
-    const real=globalThis.fetch; let owners=[];
-    globalThis.fetch=async(url,opts={})=>{
-      const path=String(url);
-      if(path.includes('/rest/v1/owner_roles?select=user_id'))return Response.json(owners);
-      if(path.includes('/auth/v1/admin/users')&&(opts.method||'GET')==='POST')return Response.json({id:'new-owner-id'});
-      if(path.endsWith('/rest/v1/owner_roles')&&opts.method==='POST'){owners=[{user_id:'new-owner-id'}];return new Response(null,{status:201});}
-      if(path.endsWith('/rest/v1/owner_audit_log'))return new Response(null,{status:201});
-      if(path.includes('token?grant_type=password'))return Response.json({access_token:token('new-owner-id'),refresh_token:'r',expires_in:3600});
-      return Response.json([]);
+test('first-run setup creates the owner account, audits it and issues a session', async () => {
+  await withOwnerEnv(async () => {
+    const originalFetch = globalThis.fetch;
+    const newOwner = 'new-owner-id';
+    let claimedRole = false;
+    globalThis.fetch = async (url, init = {}) => {
+      const path = String(url);
+      const method = init.method || 'GET';
+      if (path.includes('/rest/v1/owner_roles?') && path.includes('limit=2')) return Response.json([]);
+      if (path.endsWith('/auth/v1/admin/users') && method === 'POST') return Response.json({ id: newOwner });
+      if (path.endsWith('/rest/v1/owner_roles') && method === 'POST') { claimedRole = true; return new Response(null, { status: 201 }); }
+      if (path.includes('/rest/v1/owner_roles?') && path.includes('limit=5')) return Response.json([{ user_id: newOwner }]);
+      if (path.includes('/rest/v1/owner_audit_log')) return new Response(null, { status: 201 });
+      if (path.includes('token?grant_type=password')) return Response.json({ access_token: token(newOwner), refresh_token: 'refresh-one', expires_in: 3600 });
+      throw new Error(`Unexpected request ${method} ${path}`);
     };
-    try{
-      const status=await invoke('/api/owner/session','GET',{host:'owner.test','x-forwarded-proto':'https'});
-      assert.equal(status.statusCode,200);assert.equal(JSON.parse(status.body).setup_required,true);
-      const weak=await invoke('/api/owner/setup','POST',{host:'owner.test','x-forwarded-proto':'https',origin:'https://owner.test','x-fanger-owner-request':'1','content-type':'application/json'},{email:'a@b.co',password:'short'});
-      assert.equal(weak.statusCode,400);
-      const ok=await invoke('/api/owner/setup','POST',{host:'owner.test','x-forwarded-proto':'https',origin:'https://owner.test','x-fanger-owner-request':'1','content-type':'application/json'},{email:'owner@example.com',password:'a-long-password-123'});
-      assert.equal(ok.statusCode,200);
-      const closed=await invoke('/api/owner/setup','POST',{host:'owner.test','x-forwarded-proto':'https',origin:'https://owner.test','x-fanger-owner-request':'1','content-type':'application/json'},{email:'x@example.com',password:'another-long-password-1'});
-      assert.equal(closed.statusCode,403);
-    }finally{globalThis.fetch=real;}
+    try {
+      const res = await invoke('/api/owner/setup', 'POST', { origin: 'https://owner.test', host: 'owner.test', 'x-forwarded-proto': 'https' }, { email: 'owner@example.test', password: 'a-strong-setup-password' });
+      assert.equal(res.statusCode, 200);
+      assert.deepEqual(JSON.parse(res.body), { authenticated: true });
+      assert.ok(claimedRole);
+      const cookie = res.headers['set-cookie'];
+      assert.match(cookie, /__Host-fanger_owner=/);
+      assert.match(cookie, /HttpOnly/);
+      assert.doesNotMatch(cookie, /access_token|refresh-one/);
+    } finally { globalThis.fetch = originalFetch; }
+  });
+});
+
+test('one-time setup is refused once an owner account exists', async () => {
+  await withOwnerEnv(async () => {
+    const originalFetch = globalThis.fetch;
+    let requests = 0;
+    globalThis.fetch = async () => { requests += 1; return Response.json([{ user_id: 'existing-owner' }]); };
+    try {
+      const res = await invoke('/api/owner/setup', 'POST', { origin: 'https://owner.test', host: 'owner.test', 'x-forwarded-proto': 'https' }, { email: 'late@example.test', password: 'a-strong-late-password' });
+      assert.equal(res.statusCode, 403);
+      assert.deepEqual(JSON.parse(res.body), { error: 'setup_closed' });
+      assert.equal(requests, 1);
+    } finally { globalThis.fetch = originalFetch; }
+  });
+});
+
+test('setup rejects weak passwords and malformed emails before touching the provider', async () => {
+  await withOwnerEnv(async () => {
+    const originalFetch = globalThis.fetch;
+    let requests = 0;
+    globalThis.fetch = async () => { requests += 1; throw new Error('must not reach provider'); };
+    try {
+      const headers = { origin: 'https://owner.test', host: 'owner.test', 'x-forwarded-proto': 'https' };
+      const weak = await invoke('/api/owner/setup', 'POST', headers, { email: 'owner@example.test', password: 'short' });
+      assert.equal(weak.statusCode, 400);
+      assert.deepEqual(JSON.parse(weak.body), { error: 'weak_password' });
+      const badEmail = await invoke('/api/owner/setup', 'POST', headers, { email: 'not-an-email', password: 'a-strong-setup-password' });
+      assert.equal(badEmail.statusCode, 400);
+      assert.deepEqual(JSON.parse(badEmail.body), { error: 'invalid_email' });
+      assert.equal(requests, 0);
+    } finally { globalThis.fetch = originalFetch; }
+  });
+});
+
+test('session offers one-time setup to fresh visitors when no owner exists', async () => {
+  await withOwnerEnv(async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = async url => {
+      const path = String(url);
+      if (path.includes('/rest/v1/owner_roles?')) return Response.json([]);
+      throw new Error(`Unexpected request ${path}`);
+    };
+    try {
+      const res = await invoke('/api/owner/session', 'GET', { host: 'owner.test', 'x-forwarded-proto': 'https' });
+      assert.equal(res.statusCode, 200);
+      assert.deepEqual(JSON.parse(res.body), { setup_required: true });
+    } finally { globalThis.fetch = originalFetch; }
   });
 });

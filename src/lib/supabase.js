@@ -18,19 +18,7 @@ export async function saveProfileToCloud(profile) {
       session = data.session;
     }
     if (!session?.user?.id) return { ok: false, reason: 'no_session' };
-    let country_code = null, country_name = null;
-    try {
-      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 3000);
-      const res = await fetch('/api/country', { signal: ctl.signal }); clearTimeout(t);
-      const d = res.ok ? await res.json() : null;
-      const code = typeof d?.countryCode === 'string' ? d.countryCode.toUpperCase() : '';
-      if (/^[A-Z]{2}$/.test(code) && !['XX','ZZ'].includes(code)) {
-        const nm = new Intl.DisplayNames(['en'], { type: 'region' }).of(code);
-        if (nm && nm !== code) { country_code = code; country_name = nm.slice(0, 80); }
-      }
-    } catch { /* country is optional */ }
-    const { error } = await supabase.from('profiles').upsert({
-      country_code, country_name,
+    const row = {
       user_id: session.user.id,
       nickname: profile.nickname,
       primary_club: profile.club?.name,
@@ -38,8 +26,16 @@ export async function saveProfileToCloud(profile) {
       goat_choice: profile.goat || null,
       years_supported: profile.years || null,
       why_support: profile.why || null,
+      country: profile.country || null,
+      country_identity: (profile.countryIdentity || profile.country_identity || null),
       updated_at: new Date().toISOString(),
-    }, { onConflict: 'user_id' });
+    };
+    let { error } = await supabase.from('profiles').upsert(row, { onConflict: 'user_id' });
+    if (error && /country/i.test(error.message || '')) {
+      // Older databases have no country columns yet: save the core profile anyway.
+      delete row.country; delete row.country_identity;
+      ({ error } = await supabase.from('profiles').upsert(row, { onConflict: 'user_id' }));
+    }
     if (error) return { ok: false, reason: 'profile_save_failed' };
     return { ok: true, userId: session.user.id };
   } catch {
