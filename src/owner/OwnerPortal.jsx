@@ -131,6 +131,20 @@ function AuthGate({ status, onSignIn, onVerify, onRefresh, onBack, onDemo }) {
   const [error, setError] = useState('');
   const [pendingMfa, setPendingMfa] = useState(false);
   const [backendReady, setBackendReady] = useState(true);
+  const [setupRequired, setSetupRequired] = useState(false);
+  const [confirm, setConfirm] = useState('');
+  useEffect(() => { let alive = true; requestOwner('session').then(({ payload }) => { if (alive && payload?.setup_required) setSetupRequired(true); }).catch(() => {}); return () => { alive = false; }; }, []);
+  const submitSetup = async event => {
+    event.preventDefault(); setError('');
+    if (password !== confirm) { setError('The two passwords do not match.'); return; }
+    setBusy(true);
+    const { response, payload } = await requestOwner('setup', { method: 'POST', body: JSON.stringify({ email, password }) });
+    setBusy(false);
+    if (response.ok && payload.authenticated) { setSetupRequired(false); onRefresh(); return; }
+    const messages = { setup_closed: 'Setup is already complete. Sign in instead.', email_in_use: 'That email is already registered.', weak_password: 'Use a password of at least 12 characters.', invalid_email: 'Enter a valid email address.', owner_auth_not_configured: 'Owner setup is not configured on the server yet.', login_temporarily_limited: 'Too many attempts. Wait a few minutes and try again.' };
+    setError(messages[payload?.error] || 'Setup could not be completed. Try again.');
+    if (payload?.error === 'setup_closed') setSetupRequired(false);
+  };
 
   useEffect(() => { if (status === 'unconfigured') setBackendReady(false); }, [status]);
   const submitLogin = async event => {
@@ -155,7 +169,16 @@ function AuthGate({ status, onSignIn, onVerify, onRefresh, onBack, onDemo }) {
       <h1>FANGER Owner<br/><em>Command Centre</em></h1>
       <p className="oc-auth-copy">This portal is for manually provisioned, authorised operators. There is no public owner registration.</p>
       {!backendReady && <div className="oc-inline-alert"><AlertTriangle size={16}/><span>Owner authentication is not configured in this environment. No dashboard data is available.</span></div>}
-      {pendingMfa ? <form className="oc-auth-form" onSubmit={submitMfa}>
+      {setupRequired ? <form className="oc-auth-form" onSubmit={submitSetup}>
+        <p className="oc-auth-copy"><b>One-time setup.</b> No owner exists yet. The email and password you enter now become the only owner account, and this form then closes permanently.</p>
+        <label htmlFor="owner-setup-email">Owner email</label>
+        <input id="owner-setup-email" type="email" autoComplete="username" value={email} onChange={e=>setEmail(e.target.value)} required placeholder="you@example.com"/>
+        <label htmlFor="owner-setup-password">Password (12+ characters)</label>
+        <input id="owner-setup-password" type="password" autoComplete="new-password" minLength={12} value={password} onChange={e=>setPassword(e.target.value)} required/>
+        <label htmlFor="owner-setup-confirm">Confirm password</label>
+        <input id="owner-setup-confirm" type="password" autoComplete="new-password" minLength={12} value={confirm} onChange={e=>setConfirm(e.target.value)} required/>
+        <button className="oc-primary-btn" disabled={busy}>{busy?'Creating owner account…':'Create owner account'}<ArrowRight size={16}/></button>
+      </form> : pendingMfa ? <form className="oc-auth-form" onSubmit={submitMfa}>
         <label htmlFor="owner-code">Authenticator verification code</label>
         <input id="owner-code" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6,8}" maxLength={8} value={code} onChange={e=>setCode(e.target.value)} required placeholder="000 000"/>
         <p className="oc-auth-hint">Enter the code from the verified authenticator enrolled on your owner account.</p>
@@ -303,9 +326,39 @@ function ModulePage({ slug, onNavigate, authMode }) {
     {slug==='finance'&&<div className="oc-privacy-callout"><WalletCards size={17}/><p><b>USD is the reporting currency</b><br/>NGN conversion is hidden until an exchange-rate source and timestamp are recorded. Estimated earnings, finalised earnings and cash received will remain separate measures.</p></div>}
     {copy.metrics.length>0&&<MetricStrip metrics={copy.metrics}/>}
     <div className="oc-content-grid oc-module-panels">{copy.panels.map(([title,detail],i)=><EmptyPanel key={title} title={title} detail={detail} icon={i===0?Globe2:i===1?Activity:BarChart3} height="module"/>)}</div>
+    {slug==='reports'&&<ReportsReview authMode="authorised"/>}
     {slug==='reports'&&<section className="oc-panel oc-report-list"><div className="oc-panel-heading"><div><span className="oc-section-eyebrow">REPORT CATALOGUE</span><h3>Scheduled & on-demand reports</h3></div><button className="oc-secondary-btn" disabled>Generate report</button></div><div className="oc-empty-row"><Clock3 size={16}/><span>Report generation is unavailable until source datasets and export audit logging are connected.</span></div></section>}
     <div className="oc-footer-note"><ShieldCheck size={14}/><span>No private conversation content is queried by this module.</span><button onClick={()=>onNavigate('')}>Back to overview<ArrowRight size={13}/></button></div>
   </>;
+}
+
+
+function ReportsReview({ authMode }) {
+  const [state,setState]=useState(authMode==='authorised'?'loading':'unavailable');
+  const [rows,setRows]=useState([]);
+  const [busy,setBusy]=useState('');
+  const load=()=>requestOwner('reports').then(({response,payload})=>{
+    if(response.ok&&Array.isArray(payload.rows)){setRows(payload.rows);setState('ready');}else setState('unavailable');
+  }).catch(()=>setState('unavailable'));
+  useEffect(()=>{if(authMode==='authorised')load();},[authMode]);
+  const review=async(id,status)=>{
+    setBusy(id);
+    const note=status==='actioned'||status==='dismissed'?(window.prompt?window.prompt('Optional note (max 500 characters)','')||'':''):'';
+    await requestOwner('reports/review',{method:'POST',body:JSON.stringify({id,status,note})});
+    setBusy('');load();
+  };
+  const open=rows.filter(r=>r.review_status==='open').length;
+  return <section className="oc-panel oc-report-list"><div className="oc-panel-heading"><div><span className="oc-section-eyebrow">MODERATION</span><h3>User reports {state==='ready'&&`(${open} open of ${rows.length})`}</h3></div><button className="oc-secondary-btn" onClick={load}>Refresh</button></div>
+    {state==='loading'&&<div className="oc-empty-row"><Clock3 size={16}/><span>Loading reports…</span></div>}
+    {state==='unavailable'&&<div className="oc-empty-row"><AlertTriangle size={16}/><span>Reports are unavailable until owner sign-in and the database are connected.</span></div>}
+    {state==='ready'&&rows.length===0&&<div className="oc-empty-row"><ShieldCheck size={16}/><span>No reports yet.</span></div>}
+    {state==='ready'&&rows.map(r=><article key={r.id} style={{padding:'12px 14px',borderTop:'1px solid #ffffff14'}}>
+      <div style={{display:'flex',justifyContent:'space-between',gap:10,fontSize:11,color:'#dce6f0'}}><b>{r.category}</b><span style={{color:'#8da1b8'}}>{new Date(r.created_at).toLocaleString()} · {r.review_status}</span></div>
+      <p style={{fontSize:11,color:'#a8bed0',margin:'6px 0'}}>{r.details||'No explanation given.'}</p>
+      <p style={{fontSize:10,color:'#7f93a9',margin:'0 0 8px'}}>Reported fan ref {r.reported_ref}{r.reviewer_note?` · Note: ${r.reviewer_note}`:''}</p>
+      <div style={{display:'flex',gap:8,flexWrap:'wrap'}}>{['reviewed','dismissed','actioned','open'].filter(x=>x!==r.review_status).map(x=><button key={x} className="oc-secondary-btn" disabled={busy===r.id} onClick={()=>review(r.id,x)}>Mark {x}</button>)}</div>
+    </article>)}
+  </section>;
 }
 
 function SettingCard({ icon: Icon, title, status, detail }) {

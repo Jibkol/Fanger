@@ -255,7 +255,7 @@ test('refresh preserves absolute session expiry and only sets cookie after role 
       const path=String(url);
       if(path.includes('token?grant_type=refresh_token'))return Response.json({access_token:token(id,'aal2'),refresh_token:'new',expires_in:3600});
       if(path.endsWith('/auth/v1/user'))return Response.json({id});
-      if(path.includes('/rest/v1/owner_roles?'))return Response.json(ownerAllowed?[{user_id:id,role:'owner'}]:[]);
+      if(path.includes('/rest/v1/owner_roles?'))return Response.json(path.includes('user_id=eq.')?(ownerAllowed?[{user_id:id,role:'owner'}]:[]):[{user_id:'existing-owner',role:'owner'}]);
       throw new Error('Unexpected request');
     };
     try {
@@ -284,5 +284,31 @@ test('owner login rejects oversized or non-object preparsed requests before auth
       assert.equal(declared.statusCode,400);
       assert.equal(requests,0);
     } finally { globalThis.fetch=originalFetch; }
+  });
+});
+
+
+test('first-run setup is offered only while no owner exists and closes afterwards', async () => {
+  await withOwnerEnv(async()=>{
+    const real=globalThis.fetch; let owners=[];
+    globalThis.fetch=async(url,opts={})=>{
+      const path=String(url);
+      if(path.includes('/rest/v1/owner_roles?select=user_id'))return Response.json(owners);
+      if(path.includes('/auth/v1/admin/users')&&(opts.method||'GET')==='POST')return Response.json({id:'new-owner-id'});
+      if(path.endsWith('/rest/v1/owner_roles')&&opts.method==='POST'){owners=[{user_id:'new-owner-id'}];return new Response(null,{status:201});}
+      if(path.endsWith('/rest/v1/owner_audit_log'))return new Response(null,{status:201});
+      if(path.includes('token?grant_type=password'))return Response.json({access_token:token('new-owner-id'),refresh_token:'r',expires_in:3600});
+      return Response.json([]);
+    };
+    try{
+      const status=await invoke('/api/owner/session','GET',{host:'owner.test','x-forwarded-proto':'https'});
+      assert.equal(status.statusCode,200);assert.equal(JSON.parse(status.body).setup_required,true);
+      const weak=await invoke('/api/owner/setup','POST',{host:'owner.test','x-forwarded-proto':'https',origin:'https://owner.test','x-fanger-owner-request':'1','content-type':'application/json'},{email:'a@b.co',password:'short'});
+      assert.equal(weak.statusCode,400);
+      const ok=await invoke('/api/owner/setup','POST',{host:'owner.test','x-forwarded-proto':'https',origin:'https://owner.test','x-fanger-owner-request':'1','content-type':'application/json'},{email:'owner@example.com',password:'a-long-password-123'});
+      assert.equal(ok.statusCode,200);
+      const closed=await invoke('/api/owner/setup','POST',{host:'owner.test','x-forwarded-proto':'https',origin:'https://owner.test','x-fanger-owner-request':'1','content-type':'application/json'},{email:'x@example.com',password:'another-long-password-1'});
+      assert.equal(closed.statusCode,403);
+    }finally{globalThis.fetch=real;}
   });
 });

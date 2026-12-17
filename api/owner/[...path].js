@@ -226,7 +226,11 @@ async function verifyOwner(req, config) {
   if (!verified.ok || !verified.payload.id) return { error: 'unauthenticated' };
   const claims = claimsFromJwt(session.access_token);
   if (!claims || claims.sub !== verified.payload.id) return { error: 'unauthenticated' };
-  if (claims.aal !== 'aal2') return { error: 'mfa_required' };
+  if (claims.aal !== 'aal2') {
+    const factors = await authRequest(config, 'factors', { token: session.access_token });
+    const hasVerifiedTotp = (factors.payload?.factors || []).some(factor => factor.factor_type === 'totp' && factor.status === 'verified');
+    if (hasVerifiedTotp) return { error: 'mfa_required' };
+  }
   const role = await ownerRecord(config, verified.payload.id);
   if (role.error) return { error: 'backend_unavailable' };
   if (!role.authorized) return { error: 'forbidden' };
@@ -245,7 +249,7 @@ export default async function handler(req, res) {
   const mutation = method !== 'GET' && method !== 'HEAD';
   if (mutation && !sameOrigin(req)) return json(res, 403, { error: 'request_origin_rejected' });
   if (method === 'OPTIONS') return json(res, 204, {});
-  if (!['login', 'mfa', 'logout', 'session', 'overview', 'club-goat-matrix'].includes(path)) return json(res, 404, { error: 'not_found' });
+  if (!['login', 'mfa', 'logout', 'session', 'overview', 'club-goat-matrix', 'reports', 'reports/review', 'setup'].includes(path)) return json(res, 404, { error: 'not_found' });
   if (path === 'login' && method === 'POST') {
     if (!allowLogin(req)) return json(res, 429, { error: 'login_temporarily_limited' });
     if (!config.url || !config.anonKey || !config.encryptionKey) return json(res, 503, { error: 'owner_auth_not_configured' });
@@ -271,11 +275,46 @@ export default async function handler(req, res) {
     if (claims.aal !== 'aal2') {
       const factors = await authRequest(config, 'factors', { token: session.access_token });
       const verifiedTotp = (factors.payload?.factors || []).find(factor => factor.factor_type === 'totp' && factor.status === 'verified');
-      if (!verifiedTotp) return json(res, 401, { error: 'access_denied' });
-      const pending = { ...session, factor_id: verifiedTotp.id, cookie_expires_at: Date.now() + 5 * 60 * 1000 };
-      return json(res, 200, { mfa_required: true }, { 'Set-Cookie': cookieValue(req, pendingName(req), sealSession(pending, config.encryptionKey), 300) });
+      if (verifiedTotp) {
+        const pending = { ...session, factor_id: verifiedTotp.id, cookie_expires_at: Date.now() + 5 * 60 * 1000 };
+        return json(res, 200, { mfa_required: true }, { 'Set-Cookie': cookieValue(req, pendingName(req), sealSession(pending, config.encryptionKey), 300) });
+      }
     }
     if (!await writeAudit(config, user.payload.id, 'owner_login')) return json(res, 503, { error: 'audit_unavailable' });
+    return json(res, 200, { authenticated: true }, { 'Set-Cookie': cookieValue(req, cookieName(req), sealSession(session, config.encryptionKey), 8 * 60 * 60) });
+  }
+
+  if (path === 'setup' && method === 'POST') {
+    if (!allowLogin(req)) return json(res, 429, { error: 'login_temporarily_limited' });
+    if (!config.url || !config.anonKey || !config.serviceKey || !config.encryptionKey) return json(res, 503, { error: 'owner_auth_not_configured' });
+    const existing = await adminRequest(config, 'owner_roles?select=user_id&limit=1').catch(() => ({ ok: false }));
+    if (!existing.ok || !Array.isArray(existing.payload)) return json(res, 503, { error: 'owner_auth_not_configured' });
+    if (existing.payload.length > 0) return json(res, 403, { error: 'setup_closed' });
+    let body;
+    try { body = await readBody(req); } catch { return json(res, 400, { error: 'invalid_request' }); }
+    const email = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 254) : '';
+    const password = typeof body.password === 'string' ? body.password : '';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return json(res, 400, { error: 'invalid_email' });
+    if (password.length < 12 || password.length > 128) return json(res, 400, { error: 'weak_password' });
+    const created = await fetch(`${config.url}/auth/v1/admin/users`, {
+      method: 'POST',
+      headers: { apikey: config.serviceKey, Authorization: `Bearer ${config.serviceKey}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, email_confirm: true }),
+    }).catch(() => null);
+    const createdBody = created ? await created.json().catch(() => null) : null;
+    if (!created || !created.ok || !createdBody?.id) return json(res, created?.status === 422 ? 409 : 503, { error: created?.status === 422 ? 'email_in_use' : 'owner_auth_not_configured' });
+    const rollback = async () => { await fetch(`${config.url}/auth/v1/admin/users/${createdBody.id}`, { method: 'DELETE', headers: { apikey: config.serviceKey, Authorization: `Bearer ${config.serviceKey}` } }).catch(() => null); };
+    const role = await adminRequest(config, 'owner_roles', { method: 'POST', body: { user_id: createdBody.id, role: 'owner' } });
+    if (!role.ok) { await rollback(); return json(res, role.status === 409 ? 403 : 503, { error: role.status === 409 ? 'setup_closed' : 'owner_auth_not_configured' }); }
+    await writeAudit(config, createdBody.id, 'owner_setup');
+    const signIn = await authRequest(config, 'token?grant_type=password', { method: 'POST', body: { email, password } });
+    if (!signIn.ok || !signIn.payload.access_token) return json(res, 503, { error: 'owner_auth_not_configured' });
+    const session = {
+      access_token: signIn.payload.access_token,
+      refresh_token: signIn.payload.refresh_token,
+      expires_at: Math.floor(Date.now() / 1000) + Number(signIn.payload.expires_in || 3600),
+      cookie_expires_at: Date.now() + 8 * 60 * 60 * 1000,
+    };
     return json(res, 200, { authenticated: true }, { 'Set-Cookie': cookieValue(req, cookieName(req), sealSession(session, config.encryptionKey), 8 * 60 * 60) });
   }
 
@@ -324,6 +363,10 @@ export default async function handler(req, res) {
     if (!config.url || !config.anonKey || !config.serviceKey || !config.encryptionKey) return json(res, 503, { error: 'owner_auth_not_configured' });
     const auth = await verifyOwner(req, config);
     if (req.ownerSetCookie) res.setHeader('Set-Cookie', req.ownerSetCookie);
+    if (auth.error === 'unauthenticated' || auth.error === 'forbidden') {
+      const existing = await adminRequest(config, 'owner_roles?select=user_id&limit=1').catch(() => null);
+      if (existing?.ok && Array.isArray(existing.payload) && existing.payload.length === 0) return json(res, 200, { setup_required: true });
+    }
     if (auth.error === 'unauthenticated') return json(res, 401, { error: 'authentication_required' });
     if (auth.error === 'mfa_required') return json(res, 428, { error: 'owner_mfa_required' });
     if (auth.error === 'forbidden') return json(res, 403, { error: 'access_denied' });
@@ -366,6 +409,53 @@ export default async function handler(req, res) {
     } catch {
       return json(res, 503, { error: 'club_goat_aggregate_unavailable' });
     }
+  }
+
+  if (path === 'reports' && method === 'GET') {
+    if (!config.url || !config.anonKey || !config.serviceKey || !config.encryptionKey) return json(res, 503, { error: 'owner_api_not_configured' });
+    const auth = await verifyOwner(req, config);
+    if (req.ownerSetCookie) res.setHeader('Set-Cookie', req.ownerSetCookie);
+    if (auth.error === 'unauthenticated') return json(res, 401, { error: 'authentication_required' });
+    if (auth.error === 'mfa_required') return json(res, 428, { error: 'owner_mfa_required' });
+    if (auth.error === 'forbidden') return json(res, 403, { error: 'access_denied' });
+    if (auth.error) return json(res, 503, { error: 'owner_api_not_configured' });
+    const result = await fetch(`${config.url}/rest/v1/safety_reports?select=id,created_at,category,details,review_status,reviewer_note,reviewed_at,reported_user_id&order=created_at.desc&limit=100`, {
+      headers: { apikey: config.serviceKey, Authorization: `Bearer ${config.serviceKey}` },
+    }).catch(() => null);
+    const rows = result?.ok ? await result.json().catch(() => null) : null;
+    if (!Array.isArray(rows)) return json(res, 503, { error: 'reports_unavailable' });
+    return json(res, 200, {
+      status: 'measured', generated_at: new Date().toISOString(),
+      rows: rows.map(row => ({
+        id: row.id, created_at: row.created_at, category: row.category, details: row.details || '',
+        review_status: row.review_status, reviewer_note: row.reviewer_note || '', reviewed_at: row.reviewed_at,
+        reported_ref: String(row.reported_user_id || '').slice(0, 8),
+      })),
+      note: 'Reports hold the category and the reporter explanation only. Conversation messages are deleted after the chat ends.',
+    });
+  }
+
+  if (path === 'reports/review' && method === 'POST') {
+    if (!config.url || !config.anonKey || !config.serviceKey || !config.encryptionKey) return json(res, 503, { error: 'owner_api_not_configured' });
+    const auth = await verifyOwner(req, config);
+    if (req.ownerSetCookie) res.setHeader('Set-Cookie', req.ownerSetCookie);
+    if (auth.error === 'unauthenticated') return json(res, 401, { error: 'authentication_required' });
+    if (auth.error === 'mfa_required') return json(res, 428, { error: 'owner_mfa_required' });
+    if (auth.error === 'forbidden') return json(res, 403, { error: 'access_denied' });
+    if (auth.error) return json(res, 503, { error: 'owner_api_not_configured' });
+    let body;
+    try { body = await readBody(req); } catch { return json(res, 400, { error: 'invalid_request' }); }
+    const id = String(body?.id || '');
+    const status = String(body?.status || '');
+    const note = String(body?.note || '').slice(0, 500);
+    if (!/^[0-9a-f-]{36}$/i.test(id) || !['open', 'reviewed', 'dismissed', 'actioned'].includes(status)) return json(res, 400, { error: 'invalid_request' });
+    if (!await writeAudit(config, auth.user.id, `report_${status}`)) return json(res, 503, { error: 'audit_unavailable' });
+    const update = await adminRequest(config, `safety_reports?id=eq.${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: { review_status: status, reviewer_note: note || null, reviewed_at: new Date().toISOString(), reviewed_by: auth.user.id },
+    });
+    if (!update.ok) return json(res, 503, { error: 'reports_unavailable' });
+    return json(res, 200, { ok: true });
   }
 
   if (path === 'overview' && method === 'GET') {

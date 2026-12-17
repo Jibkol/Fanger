@@ -43,7 +43,7 @@ function ProfilePage({profile,navigate,onEdit,onDelete}) {
   </main>;
 }
 
-function Brand({ inverse = false }) { return <span className={`brand ${inverse ? 'brand-inverse' : ''}`}><img className="brand-logo-image" src="/fanger-logo.svg" alt="" aria-hidden="true"/><span>FANGER<span className="brand-dot">.</span></span></span>; }
+function Brand({ inverse = false }) { return <span className={`brand ${inverse ? 'brand-inverse' : ''}`}><img className="brand-logo-image" src="/fanger-logo.png" alt="" aria-hidden="true"/><span>FANGER<span className="brand-dot">.</span></span></span>; }
 function Crest({ club, large = false }) { return club?.crest ? <img className={`crest-image ${large ? 'crest-image-lg' : ''}`} src={club.crest} alt={`${club.name} authentic crest`}/> : <span className={`crest-empty ${large ? 'crest-empty-lg' : ''}`} aria-label={`Authentic ${club?.name || 'club'} crest unavailable locally`}/>; }
 export default function App() {
   const [screen, setScreen] = useState(() => {let valid=false;try{valid=!!JSON.parse(localStorage.getItem('fanger-profile')||'null')?.club}catch{};if(valid&&window.location.pathname==='/')history.replaceState({},'', '/dashboard');return screenForPath(window.location.pathname,valid)});
@@ -413,7 +413,8 @@ function Chat({profile,onHome}) {
         if(found.status==='ended'){setRecoveryChecked(true);localStorage.removeItem('fanger-active-session');setChatEnded(true);setMatchFeedback('Your previous conversation has ended.');return;}
         saved=found.sessionId;localStorage.setItem('fanger-active-session',saved);setHasRealChatHistory(true);
         const heartbeat=await heartbeatFangerChat(saved);if(cancelled)return;
-        if(!heartbeat.ok||!heartbeat.active){setRecoveryChecked(false);setMatchFeedback('Could not confirm this conversation is still recoverable. Reconnect and check again.');return;}
+        if(heartbeat.ok&&!heartbeat.active){localStorage.removeItem('fanger-active-session');setRecoveryChecked(true);setSessionId(null);setChatEnded(true);setMatchFeedback('Your previous conversation has ended.');return;}
+        if(!heartbeat.ok){setRecoveryChecked(false);setMatchFeedback('Could not confirm this conversation is still recoverable. Tap Find a fan to try again.');return;}
       }
       const status=await getFangerSessionStatus(saved);
       if(cancelled)return;
@@ -542,8 +543,12 @@ function Chat({profile,onHome}) {
   };
   const confirmSkip=async()=>{
     if(isFinding||!navigator.onLine)return;
-    if(!recoveryChecked){setMatchFeedback('Your conversation status has not been verified. Reconnect before finding another fan.');return;}
-    if(!sessionRef.current&&localStorage.getItem('fanger-active-session')){setMatchFeedback('Your previous conversation has not been verified yet. Reload when connected before finding another fan.');return;}
+    if(!recoveryChecked){
+      const probe=import.meta.env.VITE_SERVER_RECOVERY_ENABLED==='true'?await lookupFangerChat(localStorage.getItem('fanger-active-session')||null):{ok:true,status:'none'};
+      if(probe.ok&&['none','ended'].includes(probe.status)){localStorage.removeItem('fanger-active-session');setRecoveryChecked(true);}
+      else{setMatchFeedback('Your conversation status has not been verified. Check your connection and try again.');return;}
+    }
+    if(!sessionRef.current&&localStorage.getItem('fanger-active-session')&&recoveryChecked){setMatchFeedback('Your previous conversation has not been verified yet. Reload when connected before finding another fan.');return;}
     const release=acquireSingleFlight(skipInFlight);
     if(!release)return;
     try {
@@ -567,7 +572,8 @@ function Chat({profile,onHome}) {
     if(operation!==matchOperation.current||!mountedRef.current){if(result?.ok&&result.status==='matched')localStorage.setItem('fanger-active-session',result.sessionId);return;}
     if(!navigator.onLine){await leaveFangerQueue();setIsFinding(false);setMatchFeedback('Connection lost while finding a fan. No new chat was connected.');return;}
     if(result.ok&&result.status==='matched'){
-      const loaded=await finishWithMatch(result,operation);
+      let loaded=await finishWithMatch(result,operation);
+      if(!loaded&&operation===matchOperation.current&&mountedRef.current){await delay(700);loaded=await finishWithMatch(result,operation);}
       if(!loaded&&operation===matchOperation.current&&mountedRef.current){setIsFinding(false);setChatEnded(true);setMatchFeedback('A match was found, but their chat details could not be loaded. Please try again.');}
       return;
     }
