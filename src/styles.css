@@ -477,7 +477,7 @@ body{background:var(--paper);color:var(--ink)}
 .landing .hero-group-choice>span{font-size:11px;color:#6b656a}
 @media(max-width:560px){.landing .hero-chat-choices{flex-direction:column;align-items:stretch;width:min(100%,320px)}.landing .hero-chat-choices .button,.landing .hero-group-choice{width:100%}}
 .landing .hero-group-choice{max-width:260px}.landing .hero-group-choice>span{line-height:1.45;max-width:250px}.landing .hero-group-button{opacity:1}.group-coming{min-height:70vh;padding-top:50px}.group-coming h1{font-family:var(--serif);font-size:clamp(48px,9vw,90px);margin:18px 0}.group-coming p{max-width:480px;line-height:1.6}.group-coming .button{margin-top:20px}@media(prefers-reduced-motion:reduce){.hero-chat-choices .button{transition:none}}
-.conversation-safety{display:flex;gap:.5rem;flex-wrap:wrap;padding:.55rem .85rem;font-size:.76rem;line-height:1.4;color:#244034;background:#eaf5ee;border-radius:8px}.conversation-safety strong{font-weight:700}.app-shell [hidden]{display:none!important}
+.app-shell [hidden]{display:none!important}
 
 /* Recovery and identity presentation. */
 .app-error{max-width:42rem;margin:12vh auto;padding:2rem;line-height:1.6}
@@ -614,10 +614,12 @@ body{background:var(--paper);color:var(--ink)}
   .chat-page>.conversation-redesigned,.chat-page>.conversation{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
   .chat-page .conversation-redesigned>*{flex:none}
   .chat-page .conversation-redesigned>.message-stream{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
-  .chat-page .conversation-safety{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);padding:0!important;margin:-1px!important;border:0}
   .chat-page .partner-bar{padding-top:max(8px,env(safe-area-inset-top))}
 }
 /* Headers stay put while you scroll on every screen. */
 .dash-header,.trust-header,.fixtures-page>header,.onboard-header{position:sticky;top:0;z-index:35;background:var(--paper,#F5F2EA);box-shadow:0 1px 0 #00000012}
 .site-header{position:sticky;top:0;z-index:50;background:var(--paper,#F5F2EA)}
 .landing{overflow:clip!important}
+
+@media(max-width:800px){.chat-page .conversation-redesigned>.message-stream.is-empty{flex:0 0 auto;min-height:0}.chat-page{justify-content:flex-start}}
+.chat-header{position:sticky;top:0;z-index:35}

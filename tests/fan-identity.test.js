@@ -33,7 +33,8 @@ test('region-code display path unchanged', () => {
 test('clubs without a supporter name get a short name plus fan', () => {
   assert.equal(clubSupporterName('Bayern Munich'), 'Bayern fan');
   assert.equal(clubSupporterName('Borussia Dortmund'), 'BVB fan');
-  assert.equal(clubSupporterName('Manchester City'), 'Man City fan');
+  assert.equal(clubSupporterName('Manchester City'), 'Citizens');
+  assert.equal(clubSupporterName('Manchester United'), 'Red Devils fan');
   assert.equal(clubSupporterName('Tottenham Hotspur'), 'Spurs fan');
   assert.equal(clubSupporterName('Example FC'), 'Example fan');
 });

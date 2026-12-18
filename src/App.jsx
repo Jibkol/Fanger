@@ -30,6 +30,11 @@ import { updateReplySwipe } from './lib/replySwipe.js';
 import { FANGER_REACTIONS, loadFangerReactions, setFangerReaction, subscribeToFangerReactions, submitFangerReport, endFangerMatch, getFangerMatchPartner, getFangerSessionStatus, heartbeatFangerChat, openFangerTypingChannel, getFangerActiveCount, leaveFangerQueue, loadFangerMessages, lookupFangerChat, requestFangerMatch, sendFangerMessage, subscribeToFangerMessages } from './lib/chatService.js';
 
 
+let partnerCatalogCache=null;
+const loadPartnerCatalog=()=>partnerCatalogCache||(partnerCatalogCache=import('./clubCatalog.js').then(m=>m.CLUB_CATALOG).catch(()=>[]));
+const normClub=v=>String(v||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+const findCatalogClub=(name,catalog)=>{const n=normClub(name);return catalog?.find(c=>normClub(c.name)===n||normClub(c.sourceName)===n)||catalog?.find(c=>(c.aliases||[]).some(a=>normClub(a)===n))||null;};
+
 function ProfilePage({profile,navigate,onEdit,onDelete}) {
   const [confirmDelete,setConfirmDelete]=useState(false);
   const club=profile?.club;
@@ -369,8 +374,10 @@ function Chat({profile,onHome}) {
   const mountedRef=useRef(true);
   const themeColor=chatThemeFor(profile?.club?.name);
   const themeText=chatTextColor(themeColor);
+  const [partnerCatalog,setPartnerCatalog]=useState(null);
+  useEffect(()=>{if(!livePartner?.primary_club)return;let alive=true;loadPartnerCatalog().then(c=>{if(alive)setPartnerCatalog(c)});return()=>{alive=false}},[livePartner?.primary_club]);
   const participantClub=livePartner?.primary_club
-    ? (FEATURED_CLUBS.find(club=>club.name===livePartner.primary_club)||{name:livePartner.primary_club,crest:''})
+    ? (FEATURED_CLUBS.find(club=>club.name===livePartner.primary_club)||findCatalogClub(livePartner.primary_club,partnerCatalog)||{name:livePartner.primary_club,crest:''})
     : {name:'No active match',crest:''};
   const partner={
     country:livePartner?'Global':'—',
@@ -379,7 +386,7 @@ function Chat({profile,onHome}) {
     club:participantClub,
   };
   const identityCountry=(livePartner?.country_identity||'').toUpperCase() || null;
-  const partnerCountry=countryDisplay(identityCountry) || countryFromName(livePartner?.country) || null;
+  const partnerCountry=countryDisplay(identityCountry) || countryFromName(livePartner?.country) || countryFromName(participantClub?.country) || null;
   const countryLabel=partnerCountry?.demonym || partnerCountry?.name || identityCountry || livePartner?.country || (livePartner ? 'Global fan' : 'No active match');
   const clubNameLabel=SUPPORTER_IDENTITIES[partner.club?.name]?.preferred || partner.club?.name || 'Fan';
   const clubFiller=SUPPORTER_IDENTITIES[partner.club?.name]?.preferred ? '' : ' supporter';
@@ -723,7 +730,6 @@ function Chat({profile,onHome}) {
   const focusedFeedback=connectionStatus==='reconnecting'?'Connection lost. Your chat is paused; this is not a Skip.':connectionStatus==='restored'&&sessionId?'Connection restored. Checking chat status and missed messages…':connectionStatus==='restored'?'Connection restored.':'';
   const disconnected=!isOnline;
   return <main className="chat-page" style={{'--team-chat':themeColor,'--team-chat-text':themeText}}>
-    <div className="conversation-safety" role="note"><strong>{sessionId&&!chatEnded?'Your conversation is safe':'Conversation status'}</strong><span>{sessionId&&!chatEnded?'Navigation does not end this chat. You can return while it remains eligible; recovery depends on the connection and service.':'An ended or expired conversation cannot be resumed automatically.'}</span></div>
     <section className="conversation conversation-redesigned" aria-label="Fan chat">
       <header className="partner-bar">
         <button className="chat-back" onClick={onHome} aria-label="Back to Fanger"><ArrowLeft size={18}/></button>
@@ -734,7 +740,7 @@ function Chat({profile,onHome}) {
         <div className="chat-menu"><button type="button" className="chat-menu-trigger" aria-label="Chat menu" aria-expanded={menuOpen} onClick={()=>setChatMenuOpen(!menuOpen)}>⋮</button>{menuOpen&&<><button type="button" className="sheet-backdrop" aria-label="Close menu" onClick={()=>setChatMenuOpen(false)}/><div className="chat-menu-list sheet" role="menu"><span className="sheet-handle" aria-hidden="true"/><button type="button" role="menuitem" className="sheet-item sheet-danger" onClick={()=>{setChatMenuOpen(false);setReportError('');setReportOpen(true);}}><Flag size={18}/><span><b>Report this fan</b><small>Tell us about abuse or anything unsafe</small></span></button><button type="button" className="sheet-cancel" onClick={()=>setChatMenuOpen(false)}>Cancel</button></div></>}</div>
       </header>
       <TimeCreditRow compact/>
-      <div ref={streamRef} className="message-stream" aria-live="polite" aria-label="Conversation messages">
+      <div ref={streamRef} className={`message-stream${messages.length===0?' is-empty':''}`} aria-live="polite" aria-label="Conversation messages">
         <div className="day-divider"><span>{sessionId?'CHAT':hasRealChatHistory?'CHAT ENDED':'NO ACTIVE CHAT'}</span></div>{sendPending&&<p className="connection-notice" role="status">Sending message…</p>}
         {timeExpired&&<div className="tc-expire-card" role="alert"><div><b>Chat time expired</b><p>This conversation ended automatically. Watch an advertisement to get more time — then find a new fan to chat with.</p></div><button type="button" className="tc-row-add" onClick={()=>setExpireAd(true)}><span className="tc-ad-chip">AD</span> Add Time</button></div>}
         {messages.map(message=>{const original=messages.find(m=>m.id===message.replyToId);const mine=reactions.find(r=>r.message_id===message.id&&r.user_id===liveUserId);const {counts}=summarizeReactions(reactions,message.id,liveUserId);const menuOpen=actionsFor===message.id;return <div id={`message-${message.id}`} key={message.id} className={`message-row ${message.from==='you'?'message-own':''}`} onTouchStart={e=>startReplySwipe(e,message)} onTouchMove={e=>moveReplySwipe(e,message)} onTouchEnd={e=>endReplySwipe(e,message)} onTouchCancel={e=>endReplySwipe(e,message,true)}><div className={`message-swipe-content ${replySwipe.id===message.id&&replySwipe.dragging?'is-swiping':''}`} style={{'--reply-swipe-x':`${replySwipe.id===message.id?replySwipe.offset:0}px`,'--reply-swipe-opacity':replySwipe.id===message.id?Math.min(1,replySwipe.offset/32):0}}><span className={`reply-swipe-cue ${replySwipe.id===message.id&&replySwipe.armed?'is-armed':''}`} aria-hidden="true">↩</span><span className="message-author">{message.from==='you'?'You':partner.nickname||'Fan'}</span><div className="message-bubble" onClick={()=>{setActionsFor(menuOpen?null:message.id);if(reactionPicker===message.id)setReactionPicker(null)}}>{message.replyToId&&<button type="button" className="quoted-message" onClick={e=>{e.stopPropagation();document.getElementById(`message-${message.replyToId}`)?.scrollIntoView({behavior:'smooth',block:'center'})}}><b>{original?(original.from==='you'?'You':partner.nickname||'Fan'):'Original message unavailable'}</b><span>{original?.text?.slice(0,100)||''}</span></button>}<p>{message.text}<span className="message-bubble-meta"><time>{message.createdAt?new Date(message.createdAt).toLocaleTimeString([], {hour:'2-digit',minute:'2-digit'}):'Time unavailable'}</time>{message.from==='you'&&<><CheckCheck aria-hidden="true"/><span className="sr-only">Saved · delivery unconfirmed</span></>}</span></p>{Object.keys(counts).length>0&&<div className="reaction-badge">{Object.entries(counts).map(([emoji,count])=><button type="button" key={emoji} aria-label={`${emoji}, ${count} reactions${mine?.emoji===emoji?", your reaction":""}`} aria-pressed={mine?.emoji===emoji} onClick={e=>{e.stopPropagation();react(message.id,emoji)}}>{emoji} {count}</button>)}</div>}{menuOpen&&reactionPicker!==message.id&&sessionId&&interactionReady&&<div className="message-actions-floating"><button type="button" onClick={e=>{e.stopPropagation();setReactionPicker(message.id)}} aria-label="React to message" aria-expanded={reactionPicker===message.id}>React</button></div>}{reactionPicker===message.id&&<div className="reaction-picker" aria-label="Choose a reaction">{FANGER_REACTIONS.map(emoji=><button type="button" key={emoji} aria-pressed={mine?.emoji===emoji} aria-label={`React ${emoji}`} onClick={e=>{e.stopPropagation();react(message.id,emoji);setReactionPicker(null);setActionsFor(null)}}>{emoji}</button>)}</div>}</div></div></div>})}
