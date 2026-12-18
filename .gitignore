@@ -1,5 +1,9 @@
-node_modules
-dist
+node_modules/
+dist/
+test-results/
+playwright-report/
 .env
-.env.local
-.vercel
+.env.*
+!.env.example
+# Generated static-only Vercel deployment source; never commit secrets.
+frontend-staging/

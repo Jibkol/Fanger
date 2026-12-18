@@ -606,3 +606,18 @@ body{background:var(--paper);color:var(--ink)}
 .sheet-danger{color:#9b1c1c}
 .sheet-cancel{width:100%;margin-top:10px;padding:14px;border:0;border-radius:14px;background:transparent;font-size:15px;font-weight:600;color:#3a3540;cursor:pointer}
 .chat-page .match-notice,.chat-page .connection-notice{align-self:center;text-align:center;margin:10px auto;max-width:88%}
+
+/* Phone chat = exactly one screen: header + time credit fixed, only the messages scroll, composer pinned at the bottom. */
+@media(max-width:800px){
+  .chat-page{position:fixed!important;top:0;right:0;bottom:0;left:0;height:auto!important;max-height:none!important;min-height:0!important;margin:0!important;padding:0 3% env(safe-area-inset-bottom)!important;display:flex!important;flex-direction:column;overflow:hidden!important;z-index:40;background:var(--paper,#F5F2EA)}
+  .chat-page>*{flex:none}
+  .chat-page>.conversation-redesigned,.chat-page>.conversation{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;overflow:hidden}
+  .chat-page .conversation-redesigned>*{flex:none}
+  .chat-page .conversation-redesigned>.message-stream{flex:1 1 auto;min-height:0;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
+  .chat-page .conversation-safety{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);padding:0!important;margin:-1px!important;border:0}
+  .chat-page .partner-bar{padding-top:max(8px,env(safe-area-inset-top))}
+}
+/* Headers stay put while you scroll on every screen. */
+.dash-header,.trust-header,.fixtures-page>header,.onboard-header{position:sticky;top:0;z-index:35;background:var(--paper,#F5F2EA);box-shadow:0 1px 0 #00000012}
+.site-header{position:sticky;top:0;z-index:50;background:var(--paper,#F5F2EA)}
+.landing{overflow:clip!important}
